@@ -1,0 +1,29 @@
+plugins {
+    id("com.android.application") version "8.10.1"
+}
+
+android {
+    namespace = "io.aoyuon.dsh.engine"
+    compileSdk = 35
+    ndkVersion = "27.2.12479018"
+    buildFeatures { buildConfig = true }
+
+    defaultConfig {
+        applicationId = "io.aoyuon.dsh.engine"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        externalNativeBuild {
+            cmake { arguments += "-DANDROID_STL=c++_shared" }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+}

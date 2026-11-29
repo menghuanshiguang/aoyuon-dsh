@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(aoyuon_engine LANGUAGES CXX)
+
+get_filename_component(MOBILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../generated/node-mobile" ABSOLUTE)
+set(NODE_LIBRARY "${MOBILE_DIR}/bin/${ANDROID_ABI}/libnode.so")
+if(NOT EXISTS "${NODE_LIBRARY}")
+    message(FATAL_ERROR "Missing ${NODE_LIBRARY}. Run tools/prepare-node-mobile.sh first.")
+endif()
+
+add_library(node SHARED IMPORTED)
+set_target_properties(node PROPERTIES IMPORTED_LOCATION "${NODE_LIBRARY}")
+add_library(aoyuon_engine SHARED engine.cpp)
+target_compile_features(aoyuon_engine PRIVATE cxx_std_20)
+target_include_directories(aoyuon_engine SYSTEM PRIVATE "${MOBILE_DIR}/include/node")
+target_link_libraries(aoyuon_engine PRIVATE node log)

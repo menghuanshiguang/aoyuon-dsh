@@ -1,0 +1,57 @@
+name: Android engine host
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'engine-local/**'
+      - 'tools/prepare-node-mobile.sh'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/engine-local.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-aoyuon-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Assemble and lint
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          bash tools/prepare-node-mobile.sh
+          gradle --no-daemon --console=plain :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
+      - name: Install APK and verify embedded Node on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash tools/verify-node-mobile-android.sh
+      - name: Upload APK and device log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-engine-smoke
+          path: |
+            engine-local/build/outputs/apk/debug/engine-local-debug.apk
+            engine-local/build/node-smoke.log

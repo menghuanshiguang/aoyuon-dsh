@@ -1,0 +1,55 @@
+#include <android/log.h>
+#include <jni.h>
+#include <node.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+constexpr const char* kTag = "AoyuonEngine";
+std::atomic<bool> started{false};
+
+void logOutput(int reader) {
+    FILE* stream = fdopen(reader, "r");
+    if (!stream) {
+        close(reader);
+        return;
+    }
+    char line[2048];
+    while (fgets(line, sizeof(line), stream)) {
+        line[strcspn(line, "\n")] = '\0';
+        __android_log_write(ANDROID_LOG_INFO, kTag, line);
+    }
+    fclose(stream);
+}
+}  // namespace
+
+extern "C" JNIEXPORT jint JNICALL
+Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring source) {
+    const char* path = env->GetStringUTFChars(source, nullptr);
+    if (!path) return 1;
+    const std::string entry(path);
+    env->ReleaseStringUTFChars(source, path);
+    if (started.exchange(true)) return 1;
+
+    int output[2];
+    if (pipe(output) != 0) return 1;
+    std::thread(logOutput, output[0]).detach();
+    const bool redirected = dup2(output[1], STDOUT_FILENO) >= 0 && dup2(output[1], STDERR_FILENO) >= 0;
+    close(output[1]);
+    if (!redirected) return 1;
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+
+    // libuv's process-title support expects all arguments in one writable buffer.
+    std::vector<char> arguments;
+    constexpr char name[] = "node";
+    arguments.insert(arguments.end(), name, name + sizeof(name));
+    arguments.insert(arguments.end(), entry.c_str(), entry.c_str() + entry.size() + 1);
+    char* argv[] = {arguments.data(), arguments.data() + sizeof(name), nullptr};
+    return node::Start(2, argv);
+}
