@@ -1,0 +1,429 @@
+{
+  "dshVersion": "0.2.2-rc.4",
+  "resultGaps": [
+    {
+      "method": "agentTeams/setEnabled",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-agent-team#agentTeams/setEnabled:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "commands/execute",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-commands#commands/execute:result",
+      "jsonSchemaError": "typert tool schema: unsupported undefined value"
+    },
+    {
+      "method": "credentials/describe",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-settings-controller#credentials/describe:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "credentials/set",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-settings-controller#credentials/set:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "credentials/unset",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-settings-controller#credentials/unset:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "cuaAccess/applicationIcons",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-cua#cuaAccess/applicationIcons:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "cuaAccess/enablePersistentPtc",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-cua#cuaAccess/enablePersistentPtc:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "cuaAccess/openSettings",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-cua#cuaAccess/openSettings:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "cuaAccess/retryApproval",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-cua#cuaAccess/retryApproval:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "cuaAccess/revoke",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-cua#cuaAccess/revoke:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/cancelWorktree",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/cancelWorktree:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/changeRequestDiff",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge/types#ForgeChangeRequestDiff",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "forgePanel/changeRequestViewed",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/changeRequestViewed:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "forgePanel/continueInProject",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/continueInProject:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/dismiss",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/dismiss:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/follow",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge/types#ForgePanelState",
+      "jsonSchemaError": "typert tool schema: selected union branches overlap or have no required discriminator"
+    },
+    {
+      "method": "forgePanel/markReady",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/markReady:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/merge",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/merge:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/refresh",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/refresh:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/requestReviews",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/requestReviews:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/requestWorktree",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/requestWorktree:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/rerunChecks",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/rerunChecks:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/restoreWorktree",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/restoreWorktree:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/retryWorktree",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/retryWorktree:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/setFileViewed",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/setFileViewed:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/stopCreation",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/stopCreation:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/track",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/track:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "forgePanel/updateBranch",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-client-ui-forge#forgePanel/updateBranch:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "goals/get",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-goal#goals/get:result",
+      "jsonSchemaError": "typert tool schema: unsupported undefined value"
+    },
+    {
+      "method": "liveshareShares/capabilities",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-liveshare/types#ShareCapabilityOffers",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "mcpManager/restart",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-mcp-manager#mcpManager/restart:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "officeKit/render",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-office-kit/types#RenderedDocumentBytes",
+      "jsonSchemaError": "typert tool schema: unsupported selected reference Uint8Array"
+    },
+    {
+      "method": "pluginInventory/list",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-host-plugin-inventory/types#PluginInventorySnapshot",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/installBundle",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#ChangeResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/listBundles",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager#pluginManager/listBundles:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/listPlugins",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager#pluginManager/listPlugins:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/listVersionExemptions",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager#pluginManager/listVersionExemptions:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/listVersions",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#PluginVersionList",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/removeBundle",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#ChangeResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/setBundleEnabled",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#ChangeResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/setPluginEnabled",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#ChangeResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/setVersionExemption",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#ChangeResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/updateBundle",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager/types#PluginUpdateResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginManager/waitForInstall",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-manager#pluginManager/waitForInstall:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginMarket/listIndexes",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-market#pluginMarket/listIndexes:result",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginMarket/search",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-market/types#MarketSearchResult",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "pluginMarket/setIndexes",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-market#pluginMarket/setIndexes:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "pluginRecommendations/describe",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-plugin-recommendations/types#RecommendationDetails",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "productAnalytics/report",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-client-product-analytics#productAnalytics/report:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "schedule/edit",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-schedule/client#ScheduleEditResult",
+      "jsonSchemaError": "typert tool schema: selected union branches overlap or have no required discriminator"
+    },
+    {
+      "method": "schedule/history",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-schedule/client#ScheduleDeliveryHistoryResult",
+      "jsonSchemaError": "typert tool schema: selected union branches overlap or have no required discriminator"
+    },
+    {
+      "method": "schedule/run",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-schedule/client#ScheduleRunResult",
+      "jsonSchemaError": "typert tool schema: selected union branches overlap or have no required discriminator"
+    },
+    {
+      "method": "schedule/view",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-schedule/client#ScheduleViewResult",
+      "jsonSchemaError": "typert tool schema: selected union branches overlap or have no required discriminator"
+    },
+    {
+      "method": "session/control",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-session-controller/types#SessionControlFrame",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "session/follow",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-session-controller/types#SessionFollowFrame",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "session/initializeDefaultModel",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-session-controller#session/initializeDefaultModel:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "session/list",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-session-controller/types#SessionListValue",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "session/modelCatalog",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-session-controller/types#ModelCatalog",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "session/projections",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-session-controller/types#SessionProjectionsValue",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "speech/cancelPreparation",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-api-speech-to-text#speech/cancelPreparation:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "speech/configure",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-api-speech-to-text#speech/configure:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "speech/prepare",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-experimental-api-speech-to-text#speech/prepare:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "terminal/close",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-terminal-controller#terminal/close:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "terminal/rename",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-terminal-controller#terminal/rename:result",
+      "jsonSchemaError": "typert tool schema: unsupported void value"
+    },
+    {
+      "method": "web/listProviders",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-web/types#WebProviderList",
+      "jsonSchemaError": "typert tool schema: selected dictionaries require string keys and unconstrained JSON values"
+    },
+    {
+      "method": "workspace/initializeDefault",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-workspace-controller#workspace/initializeDefault:result",
+      "jsonSchemaError": "typert tool schema: unsupported undefined value"
+    },
+    {
+      "method": "workspaceFiles/changes",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-workspace-files/types#WorkspaceFileWatchFrame",
+      "jsonSchemaError": "typert tool schema: selected union branches overlap or have no required discriminator"
+    },
+    {
+      "method": "workspaceFiles/readBytes",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-api-workspace-files/types#WorkspaceFileBytes",
+      "jsonSchemaError": "typert tool schema: unsupported selected reference Uint8Array"
+    }
+  ],
+  "parameterGaps": [
+    {
+      "method": "productAnalytics/report",
+      "parameter": "event",
+      "mode": "strict",
+      "typeSymbol": "@deepseek-ai/dsh-client-product-analytics/types#ProductEvent",
+      "jsonSchemaError": "typert tool schema: unsupported never value"
+    }
+  ],
+  "dynamicParameters": [
+    {
+      "method": "dynamicCordisRunner/invoke",
+      "parameter": "args",
+      "typeSymbol": "@deepseek-ai/dsh-util-values#JsonValue"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 # 生成物
 **/build/
 **/generated/
+/protocol/generated/
 .gradle/
 *.iml
 .idea/
