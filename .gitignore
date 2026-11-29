@@ -1,0 +1,12 @@
+# 生成物
+**/build/
+**/generated/
+.gradle/
+*.iml
+.idea/
+local.properties
+
+# 密钥
+*.jks
+*.keystore
+.env
