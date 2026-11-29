@@ -23,6 +23,7 @@ Android 上的 DeepSeek Harness 客户端。Kotlin + Jetpack Compose + Liquid Gl
 | ADR-003 | 前后端分离，引擎位置可替换 | 本机引擎只是「后端的一种部署形态」 | [docs/01](docs/01-架构总览.md) |
 | ADR-004 | UI 用 Compose + LiquidGlass | 平台唯一原生选择，玻璃效果直接可用 | [docs/05](docs/05-UI设计系统.md) |
 | ADR-005 | 契约层代码生成，不手写 | 224 个 Remote 方法有机器可读描述符 | [docs/02](docs/02-契约层.md) |
+| ADR-006 | PC 拓扑取 B：引擎在手机，PC 走 MCP 提供能力 | 保住离线可用；A 作「接管模式」后接 | [docs/04](docs/04-远程工作区-Relay.md) |
 
 ## 文档地图
 
@@ -46,5 +47,9 @@ Android 上的 DeepSeek Harness 客户端。Kotlin + Jetpack Compose + Liquid Gl
 ## 当前待决
 
 1. 差异化功能的最终清单（决定 M4 的范围与排期）
-2. PC 侧拓扑取 A（引擎在 PC）还是 B（引擎在手机 + MCP 到 PC）——详见 [docs/04](docs/04-远程工作区-Relay.md) 第三节
-3. 中继是否自建（影响成本与开箱可用性）
+2. 中继是否自建（影响成本与开箱可用性）——不影响 M0–M3，可后置
+
+## 已定但未验证
+
+- nodejs-mobile 能否在 Android 跑 Node ≥ 20。M1 第一件事实测，不通回退 PRoot（[docs/03](docs/03-引擎层.md) 第二节）。
+- `/api/remote.mux` 的帧格式是否有文档之外的隐含约束。M0 以 `session/follow` 单流验证。
