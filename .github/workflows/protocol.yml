@@ -1,0 +1,51 @@
+name: Protocol
+
+on:
+  push:
+    branches: [main, 'ci/protocol-tamper-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
+      - name: Verify recorded descriptor hash
+        run: node tools/check-protocol-hash.mjs
+      - name: Install published DSH descriptor source
+        run: |
+          dsh_version=$(node -p 'require("./protocol.json").dshVersion')
+          npm install --global --no-audit --no-fund pnpm@11.28.5
+          mkdir -p "$RUNNER_TEMP/dsh"
+          pnpm --dir "$RUNNER_TEMP/dsh" add --ignore-scripts --config.node-linker=hoisted --save-exact "@deepseek-ai/dsh@$dsh_version"
+      - name: Export descriptors
+        run: node tools/export-descriptors.mjs --scope "$RUNNER_TEMP/dsh/node_modules/@deepseek-ai" --out protocol.json
+      - name: Compare tracked snapshot with fresh export
+        run: git diff --exit-code -- protocol.json
+      - name: Check codegen and snapshot reproducibility
+        run: |
+          for script in tools/*.mjs; do node --check "$script"; done
+          node tools/generate-kotlin.mjs --check-gaps
+          comparison_dir=$(mktemp -d)
+          node tools/generate-kotlin.mjs --check-gaps --out "$comparison_dir"
+          node tools/verify-kotlin-generation.mjs protocol/generated "$comparison_dir"
+          node tools/contract-gaps.mjs "$RUNNER_TEMP/dsh/node_modules/@deepseek-ai"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+      - name: Assemble and test protocol
+        run: gradle --no-daemon --console=plain :protocol:assemble :protocol:check
