@@ -42,7 +42,7 @@ async function descriptorPaths(scope) {
   return paths;
 }
 
-async function exportProtocol(scope, out) {
+export async function collectProtocol(scope) {
   const manifest = JSON.parse(await readFile(join(scope, 'dsh', 'package.json'), 'utf8'));
   if (manifest.name !== '@deepseek-ai/dsh' || typeof manifest.version !== 'string' || !manifest.version) {
     throw new Error(`Invalid DSH package manifest in ${scope}`);
@@ -82,18 +82,22 @@ async function exportProtocol(scope, out) {
 
   const sortedMethods = [...methods.keys()].sort().map(name => methods.get(name));
   const descriptorHash = hashMethods(sortedMethods);
-  const protocol = {
+  return {
     schema: 1,
     dshVersion: manifest.version,
     methodCount: sortedMethods.length,
     descriptorHash,
     methods: sortedMethods,
   };
-  await writeFile(out, `${JSON.stringify(protocol, null, 2)}\n`, 'utf8');
+}
 
-  const unary = sortedMethods.filter(method => method.mode === 'unary').length;
-  console.log(`dshVersion=${protocol.dshVersion} packages=${paths.length} methodCount=${protocol.methodCount} unary=${unary} stream=${protocol.methodCount - unary}`);
-  console.log(`descriptorHash=${descriptorHash}`);
+async function exportProtocol(scope, out) {
+  const protocol = await collectProtocol(scope);
+  await writeFile(out, `${JSON.stringify(protocol, null, 2)}\n`, 'utf8');
+  const packages = new Set(protocol.methods.map(method => method.package)).size;
+  const unary = protocol.methods.filter(method => method.mode === 'unary').length;
+  console.log(`dshVersion=${protocol.dshVersion} packages=${packages} methodCount=${protocol.methodCount} unary=${unary} stream=${protocol.methodCount - unary}`);
+  console.log(`descriptorHash=${protocol.descriptorHash}`);
 }
 
 export function hashMethods(methods) {

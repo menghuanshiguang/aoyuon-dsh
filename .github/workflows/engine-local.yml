@@ -6,6 +6,10 @@ on:
     paths:
       - 'engine-local/**'
       - 'tools/prepare-node-mobile.sh'
+      - 'tools/prepare-dsh-engine.sh'
+      - 'tools/verify-node-mobile-android.sh'
+      - 'tools/export-descriptors.mjs'
+      - 'protocol.json'
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/engine-local.yml'
@@ -37,10 +41,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-aoyuon-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
       - name: Assemble and lint
         run: |
+          node --check engine-local/src/main/assets/dsh-engine.mjs
+          for script in tools/prepare-node-mobile.sh tools/prepare-dsh-engine.sh tools/verify-node-mobile-android.sh; do bash -n "$script"; done
+          npm install --global --no-audit --no-fund pnpm@11.28.5
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
+          bash tools/prepare-dsh-engine.sh
           gradle --no-daemon --console=plain :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
       - name: Install APK and verify embedded Node on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -58,3 +69,4 @@ jobs:
           path: |
             engine-local/build/outputs/apk/debug/engine-local-debug.apk
             engine-local/build/node-smoke.log
+            engine-local/build/dsh-engine.log
