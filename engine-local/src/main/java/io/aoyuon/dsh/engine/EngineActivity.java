@@ -20,7 +20,7 @@ public final class EngineActivity extends Activity {
     private static final AtomicBoolean STARTED = new AtomicBoolean();
     private TextView status;
 
-    private static native int startNode(String entry, String state);
+    private static native int startNode(String entry, String state, String nativeDir);
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -51,7 +51,7 @@ public final class EngineActivity extends Activity {
                 File entry = copyAsset(runtime, entryName);
                 if (!nodeOnly) copyAsset(runtime, "android.patch.yml");
                 System.loadLibrary("aoyuon_engine");
-                int code = startNode(entry.getAbsolutePath(), state.getAbsolutePath());
+                int code = startNode(entry.getAbsolutePath(), state.getAbsolutePath(), getApplicationInfo().nativeLibraryDir);
                 Log.i(TAG, "node exit=" + code);
                 updateStatus("Node 退出码 " + code);
             } catch (Exception | LinkageError error) {

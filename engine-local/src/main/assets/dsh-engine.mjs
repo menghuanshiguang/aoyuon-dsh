@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -66,8 +67,29 @@ async function probe(ctx, descriptorHash) {
   }
 }
 
-let phase = 'descriptors';
+function verifyAndroidBinding(libraryDir) {
+  if (!libraryDir || !isAbsolute(libraryDir)) throw new Error('Missing Android native library directory');
+  process.env.AOYUON_NATIVE_LIBRARY_DIR = libraryDir;
+  const require = createRequire(import.meta.url);
+  // Load the installed APK library directly before the upstream entry can aggregate loader errors.
+  const packaged = require(`node-addon-require-builtin-android-${process.arch}`);
+  const addon = require('node-addon-require-builtin');
+  const { backend, abi, bindingPath, bindingSource } = addon.getBindingInfo();
+  if (backend !== 'nodeabi' || abi !== `node-v${process.versions.modules}` ||
+      bindingPath !== packaged.bindingPath || bindingSource !== 'optional-package') {
+    throw new Error('DSH did not select the packaged Android binding');
+  }
+  const esm = addon.requireBuiltin('internal/modules/esm/loader');
+  if (typeof esm?.getOrInitializeCascadedLoader !== 'function') {
+    throw new Error('DSH binding could not resolve the Node ESM loader');
+  }
+  console.log(`DSH Android binding arch=${process.arch} backend=${backend} abi=${abi} source=${bindingSource}`);
+}
+
+let phase = 'Android binding';
 try {
+  if (process.platform === 'android') verifyAndroidBinding(process.argv[3]);
+  phase = 'descriptors';
   const { collectProtocol } = await import('./export-descriptors.mjs');
   const snapshot = await collectProtocol(join(root, 'node_modules', '@deepseek-ai'));
   phase = 'profile import';
@@ -82,9 +104,9 @@ try {
 } catch (error) {
   // Keep credentials and launch URLs out of device logs.
   const message = String(error?.message ?? '');
-  const cause = message.includes('No usable native binding found for node-addon-require-builtin')
-    ? 'node-addon-require-builtin has no usable native binding'
-    : error?.code ?? error?.name ?? 'unknown';
+  // The preflight loads only the app's local libraries. Its errors are useful
+  // linker diagnostics and precede profile configuration and authentication.
+  const cause = phase === 'Android binding' ? message : error?.code ?? error?.name ?? 'unknown';
   console.error(`DSH bootstrap failed at ${phase}: ${cause}`);
   process.exit(1);
 }

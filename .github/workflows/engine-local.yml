@@ -7,6 +7,8 @@ on:
       - 'engine-local/**'
       - 'tools/prepare-node-mobile.sh'
       - 'tools/prepare-dsh-engine.sh'
+      - 'tools/prepare-dsh-android-addon.sh'
+      - 'tools/verify-android-addon-apk.py'
       - 'tools/verify-node-mobile-android.sh'
       - 'tools/export-descriptors.mjs'
       - 'protocol.json'
@@ -44,16 +46,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.20.0'
-      - name: Assemble and lint
+      - name: Assemble, lint and run unit tests
+        shell: bash
         run: |
           node --check engine-local/src/main/assets/dsh-engine.mjs
-          for script in tools/prepare-node-mobile.sh tools/prepare-dsh-engine.sh tools/verify-node-mobile-android.sh; do bash -n "$script"; done
+          node --check engine-local/src/main/native-addon/index.cjs
+          for script in tools/prepare-node-mobile.sh tools/prepare-dsh-android-addon.sh tools/prepare-dsh-engine.sh tools/verify-node-mobile-android.sh; do
+            bash -n "$script"
+          done
           npm install --global --no-audit --no-fund pnpm@11.28.5
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
+          bash tools/prepare-dsh-android-addon.sh
           bash tools/prepare-dsh-engine.sh
-          gradle --no-daemon --console=plain :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
-      - name: Install APK and verify embedded Node on emulator
+          gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
+      - name: Verify both native ABIs in the APK
+        shell: bash
+        run: |
+          python3 -u tools/verify-android-addon-apk.py engine-local/build/outputs/apk/debug/engine-local-debug.apk | tee engine-local/build/native-apk.log
+      - name: Install APK and verify embedded Node and DSH on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -68,5 +79,6 @@ jobs:
           name: android-engine-smoke
           path: |
             engine-local/build/outputs/apk/debug/engine-local-debug.apk
+            engine-local/build/native-apk.log
             engine-local/build/node-smoke.log
             engine-local/build/dsh-engine.log

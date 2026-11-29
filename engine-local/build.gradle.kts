@@ -7,6 +7,7 @@ android {
     compileSdk = 35
     ndkVersion = "27.2.12479018"
     buildFeatures { buildConfig = true }
+    packaging { jniLibs.useLegacyPackaging = true }
     sourceSets.getByName("main").assets.srcDir("generated/dsh-assets")
 
     defaultConfig {

@@ -30,7 +30,7 @@ void logOutput(int reader) {
 }  // namespace
 
 extern "C" JNIEXPORT jint JNICALL
-Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring source, jstring state) {
+Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring source, jstring state, jstring nativeDir) {
     const char* path = env->GetStringUTFChars(source, nullptr);
     if (!path) return 1;
     const std::string entry(path);
@@ -39,6 +39,10 @@ Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring 
     if (!statePath) return 1;
     const std::string stateDir(statePath);
     env->ReleaseStringUTFChars(state, statePath);
+    const char* nativePath = env->GetStringUTFChars(nativeDir, nullptr);
+    if (!nativePath) return 1;
+    const std::string libraryDir(nativePath);
+    env->ReleaseStringUTFChars(nativeDir, nativePath);
     if (started.exchange(true)) return 1;
 
     int output[2];
@@ -56,6 +60,9 @@ Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring 
     arguments.insert(arguments.end(), entry.c_str(), entry.c_str() + entry.size() + 1);
     const size_t stateOffset = arguments.size();
     arguments.insert(arguments.end(), stateDir.c_str(), stateDir.c_str() + stateDir.size() + 1);
-    char* argv[] = {arguments.data(), arguments.data() + sizeof(name), arguments.data() + stateOffset, nullptr};
-    return node::Start(3, argv);
+    const size_t libraryOffset = arguments.size();
+    arguments.insert(arguments.end(), libraryDir.c_str(), libraryDir.c_str() + libraryDir.size() + 1);
+    char* argv[] = {arguments.data(), arguments.data() + sizeof(name), arguments.data() + stateOffset,
+                    arguments.data() + libraryOffset, nullptr};
+    return node::Start(4, argv);
 }
