@@ -16,6 +16,10 @@ mkdir -p "$out"
 log="$out/android-ui.log"
 created=""
 
+# The default AVD profile is a small 320x640 frame; a phone-sized one keeps the screenshot honest
+# and the same size M3 will target. wm size survives until the emulator is torn down.
+adb shell wm size 1080x1920 >/dev/null 2>&1
+adb shell wm density 420 >/dev/null 2>&1
 adb shell am force-stop "$app" >/dev/null 2>&1
 adb logcat -c
 adb shell am start -W -n "$app/.EngineActivity" --ez openUi true >"$out/activity-start.txt" 2>&1

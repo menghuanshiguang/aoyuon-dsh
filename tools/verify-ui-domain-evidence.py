@@ -9,7 +9,7 @@ A green verdict needs all of:
   source    that marker names io.aoyuon.dsh.domain.EngineSessionCatalog
   contract  the marker's hash equals protocol.json's descriptorHash (the engine's own answer)
   onscreen  the same session id and title appear in the uiautomator hierarchy
-  screen    the screenshot is a real, non-trivial PNG
+  screen    the screenshot decodes, fills a phone-sized frame and is not one flat colour
   anchored  that id is in the engine's own state, or session/list returned it
 
 The counter-proof runs this with --expect red so a swapped-in fixture catalog must be caught.
@@ -20,6 +20,7 @@ import json
 import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 MARKER = re.compile(
@@ -28,7 +29,7 @@ MARKER = re.compile(
 )
 TRACE = r"AoyuonUiDomain[^:\n]*:\s*DOMAIN {0}"
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{6,64}")
-HASH = re.compile(r"[0-9a-f]{64}")
+HASH = re.compile("[0-9a-f]{64}")
 TITLE = "本机引擎会话"
 DOMAIN = "io.aoyuon.dsh.domain.EngineSessionCatalog"
 
@@ -45,13 +46,95 @@ def require(condition, code, detail):
         raise Red(code, detail)
 
 
-def png_dimensions(payload):
+def decode_png(payload):
+    """Minimal decoder for the screenshots screencap writes: 8-bit RGB or RGBA, filters 0-4."""
     require(payload[:8] == b"\x89PNG\r\n\x1a\n", "UI_DOMAIN_SCREEN_BLANK", "no PNG signature")
-    require(payload[12:16] == b"IHDR", "UI_DOMAIN_SCREEN_BLANK", "no IHDR chunk")
-    width, height = struct.unpack(">II", payload[16:24])
+    position = 8
+    header = None
+    compressed = bytearray()
+    while position + 8 <= len(payload):
+        length = struct.unpack(">I", payload[position:position + 4])[0]
+        tag = payload[position + 4:position + 8]
+        body = payload[position + 8:position + 8 + length]
+        position += 12 + length
+        if tag == b"IHDR":
+            header = struct.unpack(">IIBBBBB", body)
+        elif tag == b"IDAT":
+            compressed.extend(body)
+        elif tag == b"IEND":
+            break
+    require(header is not None, "UI_DOMAIN_SCREEN_BLANK", "no IHDR chunk")
+    width, height, bits, colour, _, _, interlace = header
+    require(bits == 8 and colour in (2, 6) and interlace == 0,
+            "UI_DOMAIN_SCREEN_BLANK", f"unsupported PNG {bits}bit colour={colour} interlace={interlace}")
+
+    channels = 3 if colour == 2 else 4
+    stride = width * channels
+    raw = zlib.decompress(bytes(compressed))
+    require(len(raw) >= (stride + 1) * height, "UI_DOMAIN_SCREEN_BLANK", "truncated pixel data")
+
+    rows = []
+    previous = bytearray(stride)
+    offset = 0
+    for _ in range(height):
+        kind = raw[offset]
+        offset += 1
+        line = bytearray(raw[offset:offset + stride])
+        offset += stride
+        if kind == 1:
+            for index in range(channels, stride):
+                line[index] = (line[index] + line[index - channels]) & 0xFF
+        elif kind == 2:
+            for index in range(stride):
+                line[index] = (line[index] + previous[index]) & 0xFF
+        elif kind == 3:
+            for index in range(stride):
+                left = line[index - channels] if index >= channels else 0
+                line[index] = (line[index] + ((left + previous[index]) >> 1)) & 0xFF
+        elif kind == 4:
+            for index in range(stride):
+                left = line[index - channels] if index >= channels else 0
+                above = previous[index]
+                corner = previous[index - channels] if index >= channels else 0
+                estimate = left + above - corner
+                da, db, dc = abs(estimate - left), abs(estimate - above), abs(estimate - corner)
+                predictor = left if (da <= db and da <= dc) else (above if db <= dc else corner)
+                line[index] = (line[index] + predictor) & 0xFF
+        elif kind != 0:
+            raise Red("UI_DOMAIN_SCREEN_BLANK", f"unknown PNG filter {kind}")
+        rows.append(line)
+        previous = line
+    return width, height, channels, rows
+
+
+def screen_facts(payload):
+    width, height, channels, rows = decode_png(payload)
     require(width >= 400 and height >= 400, "UI_DOMAIN_SCREEN_BLANK", f"tiny frame {width}x{height}")
-    require(len(payload) >= 20_000, "UI_DOMAIN_SCREEN_BLANK", f"only {len(payload)} bytes")
-    return width, height
+
+    def pixel(x, y):
+        base = x * channels
+        return tuple(rows[y][base:base + channels])
+
+    corner = pixel(0, 0)
+    colours = set()
+    sampled = 0
+    different = 0
+    for y in range(0, height, 16):
+        for x in range(0, width, 16):
+            value = pixel(x, y)
+            colours.add(value)
+            sampled += 1
+            if value != corner:
+                different += 1
+    share = different / max(sampled, 1)
+    # A real Compose page is mostly one background colour, so the bar is "not a single flat frame",
+    # not "colourful". Proving the row is on screen is the uiautomator check; this one proves the
+    # screen was drawn at phone size instead of a black or uniform frame.
+    require(len(colours) >= 2, "UI_DOMAIN_SCREEN_BLANK",
+            f"one flat colour across a {width}x{height} frame")
+    require(share >= 0.001, "UI_DOMAIN_SCREEN_BLANK",
+            f"{share:.4f} of the sampled frame differs from the corner pixel; looks blank")
+    return width, height, len(colours), share
 
 
 def verify(directory, protocol_path):
@@ -105,7 +188,9 @@ def verify(directory, protocol_path):
 
     screenshot = Path(directory) / "ui-screenshot.png"
     require(screenshot.is_file(), "UI_DOMAIN_SCREEN_BLANK", "no screenshot")
-    facts["frame"] = png_dimensions(screenshot.read_bytes())
+    width, height, colours, share = screen_facts(screenshot.read_bytes())
+    facts["frame"] = (width, height)
+    facts["screen"] = f"{width}x{height} colours={colours} varied={share:.3f}"
 
     state_path = Path(directory) / "engine-state.txt"
     state = state_path.read_text(errors="replace") if state_path.is_file() else ""
@@ -140,10 +225,10 @@ def main():
     print(
         f"UI_DOMAIN_EVIDENCE ok session={facts['created']} rows={facts['rows']} listed={facts['listed']} "
         f"contract={facts['contract']} anchor={facts['anchor']} "
-        f"engine_state={facts['engine_state_hit']} frame={facts['frame'][0]}x{facts['frame'][1]}"
+        f"engine_state={facts['engine_state_hit']} screen={facts['screen']}"
     )
     if arguments.expect == "red":
-        print(f"UI_DOMAIN_WRONG_GREEN: the fixture catalog was expected to be caught, it was not")
+        print("UI_DOMAIN_WRONG_GREEN: the fixture catalog was expected to be caught, it was not")
         return 1
     return 0
 

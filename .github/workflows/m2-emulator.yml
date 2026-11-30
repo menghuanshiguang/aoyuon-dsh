@@ -106,19 +106,14 @@ jobs:
             set -u
             adb install -r "$RUNNER_TEMP/green.apk"
             bash tools/run-ui-domain-emulator.sh engine-local/build/ui-evidence green
-            python3 -u tools/verify-ui-domain-evidence.py \
-              --dir engine-local/build/ui-evidence --protocol protocol.json --expect ok \
-              > engine-local/build/ui-evidence/verdict.txt 2>&1
+            python3 -u tools/verify-ui-domain-evidence.py --dir engine-local/build/ui-evidence --protocol protocol.json --expect ok > engine-local/build/ui-evidence/verdict.txt 2>&1
             green=$?
             cat engine-local/build/ui-evidence/verdict.txt
             if [ "$green" -ne 0 ]; then exit "$green"; fi
 
             adb install -r "$RUNNER_TEMP/counter.apk"
             bash tools/run-ui-domain-emulator.sh engine-local/build/ui-evidence-counter counter
-            python3 -u tools/verify-ui-domain-evidence.py \
-              --dir engine-local/build/ui-evidence-counter --protocol protocol.json \
-              --expect red --reason UI_DOMAIN_TRACE_MISSING \
-              > engine-local/build/ui-evidence-counter/verdict.txt 2>&1
+            python3 -u tools/verify-ui-domain-evidence.py --dir engine-local/build/ui-evidence-counter --protocol protocol.json --expect red --reason UI_DOMAIN_TRACE_MISSING > engine-local/build/ui-evidence-counter/verdict.txt 2>&1
             counter=$?
             cat engine-local/build/ui-evidence-counter/verdict.txt
             if [ "$counter" -ne 0 ]; then exit "$counter"; fi
@@ -139,12 +134,23 @@ jobs:
           GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
-          mkdir -p publish/green publish/counter
-          cp -a engine-local/build/ui-evidence/. publish/green/ 2>/dev/null || true
-          cp -a engine-local/build/ui-evidence-counter/. publish/counter/ 2>/dev/null || true
-          # A failed run must not look like evidence: say what is missing instead of writing a fake log.
-          [ -z "$(ls -A publish/green 2>/dev/null)" ] && echo "green capture missing: the APK build or the emulator step failed before it wrote" > publish/MISSING-green.txt
-          [ -z "$(ls -A publish/counter 2>/dev/null)" ] && echo "counter capture missing: the same" > publish/MISSING-counter.txt
+          cd "$GITHUB_WORKSPACE"
+          rm -rf publish && mkdir -p publish/green publish/counter
+          for pair in "engine-local/build/ui-evidence:publish/green" "engine-local/build/ui-evidence-counter:publish/counter"; do
+            source=${pair%%:*}
+            target=${pair##*:}
+            if [ -d "$source" ]; then
+              find "$source" -maxdepth 1 -type f -exec cp -a {} "$target/" \;
+            fi
+            echo "publish ${source} -> ${target} files=$(find "$target" -maxdepth 1 -type f | wc -l)"
+          done
+          # A failed run must not look like evidence: name what is missing instead of writing a fake log.
+          if ! find publish/green -maxdepth 1 -type f | grep -q .; then
+            echo "green capture missing: the APK build or the emulator step failed before it wrote" > publish/MISSING-green.txt
+          fi
+          if ! find publish/counter -maxdepth 1 -type f | grep -q .; then
+            echo "counter capture missing: the same" > publish/MISSING-counter.txt
+          fi
           echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > publish/run.txt
 
           git checkout -B evidence/m2-ui-emulator
