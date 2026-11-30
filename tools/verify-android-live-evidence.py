@@ -23,8 +23,8 @@ def verify(directory):
     tagged = [row["sessionId"] for row in rows if row.get("sessionId")]
     require(all(value == session for value in tagged), "Multiple sessions in one trace")
     turn = None
-    baseline = None
-    attempts = set()
+    baseline = {}
+    starts = {}
     durable = []
     deltas = {}
     stream_ids = set()
@@ -35,9 +35,11 @@ def verify(directory):
         require(frame["type"] == "item", "Unexpected outer mux frame")
         stream_ids.add(frame["streamId"])
         item = frame["value"]
+        opening = None
         if item["type"] == "snapshot":
             require(item["header"]["id"] == session, "Snapshot belongs to a different session")
             records = [record["event"] for record in item["records"]]
+            opening = item.get("assistantStream", {}).get("activeAttempt")
         elif item["type"] == "event":
             records = [item["event"]]
         else:
@@ -46,13 +48,19 @@ def verify(directory):
             attempt = assistant["attemptId"]
             if assistant["type"] == "start":
                 require(assistant["turn"] == turn, "Assistant attempt belongs to a different turn")
-                attempts.add(attempt)
+                starts[attempt] = row["atNanos"]
             if assistant["type"] == "chunk" and assistant["chunk"]["type"] == "text-delta":
                 key = (attempt, assistant["index"])
-                require(turn is not None and attempt in attempts and key not in deltas, "Unpaired or repeated text delta")
+                require(turn is not None and attempt in starts, "Text delta from an attempt that never started")
+                require(key not in deltas, "Repeated text delta")
+                require(assistant["index"] >= baseline.get(attempt, 0), "A live delta lies before the replay cut")
                 require(bool(assistant["chunk"]["text"]), "Empty text delta")
                 deltas[key] = row["atNanos"]
             continue
+        if opening is not None and opening.get("turn") is not None:
+            # Not a received start: the snapshot receipt is only a conservative lower bound.
+            starts.setdefault(opening["attemptId"], row["atNanos"])
+            baseline[opening["attemptId"]] = opening["nextIndex"]
         for event in records:
             if event["type"] == "turn/start":
                 require(turn is None, "Trace contains multiple turns")
@@ -60,11 +68,6 @@ def verify(directory):
             if event["type"] in {"turn/start", "assistant/message", "tool/call", "tool/result", "turn/end"}:
                 require(event["data"]["turn"] == turn, "Durable event belongs to a different turn")
                 durable.append((event, row["atNanos"]))
-        if item["type"] == "snapshot":
-            active = item.get("assistantStream", {}).get("activeAttempt")
-            if active and active["turn"] == turn:
-                attempts.add(active["attemptId"])
-                baseline = active["nextIndex"]
 
     require(len(stream_ids) == 1 and turn is not None, "Follow did not produce one identifiable turn")
     seqs = [event["seq"] for event, _ in durable]
@@ -88,30 +91,36 @@ def verify(directory):
             if found:
                 marker = found.group()
     require(marker is not None and len(deltas) >= 2, "Missing actual file read or distinct live model deltas")
-    require(baseline is not None, "Opening snapshot did not replay an assistant attempt")
-    require(all(key[1] >= baseline for key in deltas), "A counted live delta lies before the replay cut")
     reps = [row for row in rows if row["kind"] == "replay"]
     require(len(reps) == 1, "Replay did not clear and rebuild the preview exactly once")
+    replay = reps[0]
     log = (directory / "android.log").read_text().splitlines()
     draws = []
-    replayed_at = reps[0]["atNanos"]
     for line in log:
         match = re.search(r"\bAoyuonLive\([^)]*\): DRAW (\{.*\})$", line)
         if not match:
             continue
         draw = json.loads(match.group(1))
-        key = (draw["attemptId"], draw["index"])
-        if draw["sessionId"] != session or draw["turn"] != turn or key not in deltas:
+        if draw["sessionId"] != session or draw["turn"] != turn:
             continue
-        require(draw["atNanos"] >= deltas[key], "Claimed draw precedes its received frame")
-        require(draw["atNanos"] > replayed_at, "Draw happened before the preview was rebuilt")
-        require(draw["replayedAtNanos"] == replayed_at, "Draw belongs to a different replay generation")
-        require(draw["index"] >= baseline, "Draw renders replayed history, not a live increment")
+        require(draw["generation"] == replay["generation"], "Draw belongs to a different replay generation")
+        require(draw["appliedAtNanos"] > replay["requestedAtNanos"], "Replay applied before it was requested")
+        require(draw["atNanos"] > draw["appliedAtNanos"], "Draw precedes the rebuild it claims to follow")
+        attempt = draw["attemptId"]
+        require(attempt in starts, "Draw from an attempt that never started")
+        require(starts[attempt] <= draw["atNanos"], "Draw precedes its attempt start")
+        require(draw["index"] >= baseline.get(attempt, 0), "Draw renders replayed history, not a live increment")
+        require((attempt, draw["index"]) in deltas, "Draw has no matching received live delta")
+        received = deltas[(attempt, draw["index"])]
+        require(starts[attempt] <= received <= draw["atNanos"], "Delta or draw falls outside its attempt window")
         require(draw["atNanos"] < ended_at, "Draw happened after turn/end")
         draws.append(draw)
     require(len(draws) >= 2, "Fewer than two on-screen live draws before turn completion")
-    require(all(a["atNanos"] < b["atNanos"] and a["characters"] < b["characters"]
-                for a, b in zip(draws, draws[1:])), "Draws do not show progressive rendering")
+    require(len({draw["attemptId"] for draw in draws}) == 1, "Draws mix more than one assistant attempt")
+    require(all(a["index"] < b["index"] for a, b in zip(draws, draws[1:])), "Draws repeat or reorder one chunk")
+    require(all(a["atNanos"] < b["atNanos"] for a, b in zip(draws, draws[1:])), "Draw timestamps do not advance")
+    require(all(a["assistantCharacters"] < b["assistantCharacters"] for a, b in zip(draws, draws[1:])),
+            "Assistant text did not grow between draws")
     require(any(f"COMPLETE sessionId={session} turn={turn} textDeltas={len(deltas)}" in line for line in log),
             "Android completion log does not agree with raw frames")
     print(f"sessionId={session} turn={turn} liveTextDeltas={len(deltas)} drawsBeforeEnd={len(draws)}")

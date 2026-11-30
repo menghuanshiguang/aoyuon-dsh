@@ -126,6 +126,7 @@ internal class TurnEvidence(private val session: String, private val observer: L
     private var actualModel = false
     private var liveAttempt: String? = null
     private var replaying = false
+    private var generation = 0L
 
     /**
      * Replay semantics: the opening snapshot rebuilds the visible history and then the preview is
@@ -176,7 +177,7 @@ internal class TurnEvidence(private val session: String, private val observer: L
             }
         }
         replaying = false
-        observer.onReplay(DisplayReplay(entries.values.toList(), completed = false))
+        observer.onReplay(DisplayReplay(++generation, entries.values.toList(), completed = false))
     }
 
     fun accept(packet: MuxPacket, item: JsonObject): LiveConversationResult? {

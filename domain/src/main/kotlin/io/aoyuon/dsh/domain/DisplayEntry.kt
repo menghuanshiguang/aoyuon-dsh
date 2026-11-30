@@ -34,4 +34,4 @@ sealed interface DisplayEntry {
 }
 
 /** Replay replaces everything before it: the client clears its preview, then rebuilds from these rows. */
-data class DisplayReplay(val entries: List<DisplayEntry>, val completed: Boolean)
+data class DisplayReplay(val generation: Long, val entries: List<DisplayEntry>, val completed: Boolean)

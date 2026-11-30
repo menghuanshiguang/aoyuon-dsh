@@ -41,7 +41,18 @@ final class LiveConversationLog implements LiveConversationObserver, Closeable {
     }
 
     @Override public void onReplay(DisplayReplay value) {
-        append("replay", "", System.nanoTime(), "rows", Integer.toString(value.getEntries().size()));
+        try {
+            JSONObject row = new JSONObject()
+                    .put("kind", "replay")
+                    .put("generation", value.getGeneration())
+                    .put("requestedAtNanos", System.nanoTime())
+                    .put("rows", value.getEntries().size());
+            output.write(row.toString());
+            output.newLine();
+            output.flush();
+        } catch (IOException | JSONException failure) {
+            throw new IllegalStateException("Could not record replay", failure);
+        }
         replay.accept(value);
     }
 

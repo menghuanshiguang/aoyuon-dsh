@@ -1,18 +1,23 @@
-"""Offline self-check for verify-android-live-evidence.py: one passing and four failing traces."""
+"""Offline self-check for verify-android-live-evidence.py: passing and failing traces.
+
+No model, no emulator, no credential: every trace here is synthetic, so this runs in ordinary CI.
+"""
 
 from pathlib import Path
+import importlib
 import json
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import importlib
-
 verifier = importlib.import_module("verify-android-live-evidence")
 
 SESSION = "s1"
 MARKER = "AOYUON_M1_FIXTURE=0123456789abcdef01234567"
 STAGE = ["session/create", "session/selectModel", "session/prompt accepted", "session/follow snapshot"]
+REPLAY_REQUESTED = 10_000
+REPLAY_APPLIED = 15_000
+GENERATION = 1
 
 
 def wire(item, at_nanos):
@@ -24,48 +29,67 @@ def event(seq, kind, data, at_nanos):
     return wire({"type": "event", "event": {"type": kind, "seq": seq, "time": seq * 1000, "data": data}}, at_nanos)
 
 
-def chunk(index, text, at_nanos):
-    return wire({"type": "assistant-stream", "frame": {"type": "chunk", "attemptId": "a1", "revision": 1,
-                                                       "index": index, "time": 1,
-                                                       "chunk": {"type": "text-delta", "index": index, "text": text}}},
-                at_nanos)
+def start(attempt, at_nanos, turn=1):
+    return wire({"type": "assistant-stream",
+                 "frame": {"type": "start", "attemptId": attempt, "revision": 1,
+                           "startedAfterSeq": 1, "turn": turn, "step": 1}}, at_nanos)
 
 
-def base_rows(baseline=5, replay_at=10_000):
-    snapshot = {"type": "snapshot", "header": {"id": SESSION},
-                "records": [{"type": "event", "event": {"type": "turn/start", "seq": 1, "time": 1000,
-                                                        "data": {"turn": 1}}}],
-                "assistantStream": {"revision": 1, "activeAttempt": {
-                    "attemptId": "a1", "startedAfterSeq": 1, "turn": 1, "step": 1, "nextIndex": baseline,
-                    "stream": [{"type": "text-chunks", "index": 0, "texts": ["History. "]}]}}}
-    rows = [{"kind": "stage", "sessionId": SESSION, "atNanos": 1, "operation": op} for op in STAGE]
-    rows.append(wire(snapshot, 2_000))
-    rows.append({"kind": "replay", "sessionId": "", "atNanos": replay_at, "rows": "2"})
-    rows.append(chunk(baseline, "Reading", 20_000))
-    rows.append(chunk(baseline + 1, " the file.", 30_000))
-    rows.append(event(2, "tool/call", {"turn": 1, "step": 1, "callId": "c1", "name": "read",
-                                      "arguments": '{"file_path":"aoyuon-m1-fixture.txt"}'}, 40_000))
-    rows.append(event(3, "tool/result", {"turn": 1, "step": 1, "message": {
-        "role": "tool", "toolCallId": "c1",
-        "content": [{"type": "text", "text": MARKER}]}}, 50_000))
-    rows.append(event(4, "assistant/message", {"turn": 1, "step": 1, "message": {
-        "role": "assistant", "source": {"provider": "deepseek-official", "model": "deepseek-flash"},
-        "content": [{"type": "text", "text": "Reading the file."}]}, "stream": []}, 60_000))
-    rows.append(event(5, "turn/end", {"turn": 1, "reason": {"kind": "completed"}}, 70_000))
-    return rows
+def chunk(index, text, at_nanos, attempt="a1"):
+    return wire({"type": "assistant-stream",
+                 "frame": {"type": "chunk", "attemptId": attempt, "revision": 1, "index": index, "time": 1,
+                           "chunk": {"type": "text-delta", "index": index, "text": text}}}, at_nanos)
 
 
-def draw(index, at_nanos, replay_at, chars):
-    payload = {"sessionId": SESSION, "turn": 1, "attemptId": "a1", "index": index, "liveDeltas": index - 4,
-               "characters": chars, "replayedAtNanos": replay_at, "atNanos": at_nanos}
+def snapshot(has_active=True, baseline=5, baseline_text="History. ", at_nanos=2_000):
+    payload = {"type": "snapshot", "header": {"id": SESSION},
+               "records": [{"type": "event", "event": {"type": "turn/start", "seq": 1, "time": 1000,
+                                                       "data": {"turn": 1}}}]}
+    if has_active:
+        prefix = [{"type": "text-chunks", "index": 0, "texts": [baseline_text]}] if baseline_text else []
+        payload["assistantStream"] = {"revision": 1, "activeAttempt": {
+            "attemptId": "a1", "startedAfterSeq": 1, "turn": 1, "step": 1,
+            "nextIndex": baseline, "stream": prefix}}
+    return wire(payload, at_nanos)
+
+
+def tail_events(start_seq=2, at=40_000):
+    return [
+        event(start_seq, "tool/call", {"turn": 1, "step": 1, "callId": "c1", "name": "read",
+                                      "arguments": '{"file_path":"aoyuon-m1-fixture.txt"}'}, at),
+        event(start_seq + 1, "tool/result", {"turn": 1, "step": 1, "message": {
+            "role": "tool", "toolCallId": "c1", "content": [{"type": "text", "text": MARKER}]}}, at + 10_000),
+        event(start_seq + 2, "assistant/message", {"turn": 1, "step": 1, "message": {
+            "role": "assistant", "source": {"provider": "deepseek-official", "model": "deepseek-flash"},
+            "content": [{"type": "text", "text": "Read it."}]}, "stream": []}, at + 20_000),
+        event(start_seq + 3, "turn/end", {"turn": 1, "reason": {"kind": "completed"}}, at + 30_000),
+    ]
+
+
+def stages():
+    return [{"kind": "stage", "sessionId": SESSION, "atNanos": 1, "operation": op} for op in STAGE]
+
+
+def replay_row(generation=GENERATION, at=REPLAY_REQUESTED, applied=REPLAY_APPLIED):
+    return {"kind": "replay", "generation": generation, "requestedAtNanos": at, "rows": "2"}
+
+
+def draw(index, at_nanos, chars, attempt="a1", generation=GENERATION, applied=REPLAY_APPLIED):
+    payload = {"sessionId": SESSION, "turn": 1, "attemptId": attempt, "index": index, "liveDeltas": 1,
+               "assistantCharacters": chars, "characters": chars + 20, "generation": generation,
+               "appliedAtNanos": applied, "atNanos": at_nanos}
     return f"I/AoyuonLive( 101): DRAW {json.dumps(payload)}"
 
 
-def log_lines(replay_at, draws, complete=True):
-    lines = [draw(index, at, replay_at, 20 + 10 * i) for i, (index, at) in enumerate(draws)]
-    if complete:
-        lines.append("I/AoyuonLive( 101): COMPLETE sessionId=s1 turn=1 textDeltas=2")
+def log_lines(draws, text_deltas=2):
+    lines = list(draws)
+    if text_deltas is not None:
+        lines.append(f"I/AoyuonLive( 101): COMPLETE sessionId=s1 turn=1 textDeltas={text_deltas}")
     return "\n".join(lines) + "\n"
+
+
+def joined(*groups):
+    return [row for group in groups for row in group]
 
 
 def write(directory, rows, log):
@@ -96,17 +120,73 @@ def expect_fail(root, name, rows, log, reasons):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        expect_pass(root, "pass", base_rows(), log_lines(10_000, [(5, 20_000), (6, 30_000)]))
-        print("pass: accepted with two live draws after replay")
-        expect_fail(root, "draw-before-replay", base_rows(replay_at=30_000), log_lines(30_000, [(5, 25_000), (6, 35_000)]),
-                    ["Draw happened before the preview was rebuilt"])
-        expect_fail(root, "draw-after-end", base_rows(), log_lines(10_000, [(5, 20_000), (6, 99_000)]),
+        two_draws = [draw(5, 20_000, 20), draw(6, 30_000, 30)]
+
+        expect_pass(root, "pass",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines(two_draws))
+        print("pass: replay generation and two live draws accepted")
+
+        expect_pass(root, "pass-no-active-attempt",
+                    joined(stages(), [snapshot(has_active=False), replay_row(), start("a1", 12_000),
+                                      chunk(0, "Reading", 18_000), chunk(1, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(0, 20_000, 20), draw(1, 30_000, 30)]))
+        print("pass-no-active-attempt: real start at index 0 accepted")
+
+        expect_fail(root, "draw-before-replay",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 12_000, 20, applied=REPLAY_APPLIED), draw(6, 30_000, 30)]),
+                    ["Draw precedes the rebuild it claims to follow"])
+
+        expect_fail(root, "applied-before-requested",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20, applied=5_000), draw(6, 30_000, 30)]),
+                    ["Replay applied before it was requested"])
+
+        expect_fail(root, "wrong-generation",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20, generation=2), draw(6, 30_000, 30)]),
+                    ["Draw belongs to a different replay generation"])
+
+        expect_fail(root, "mixed-attempts",
+                    joined(stages(), [snapshot(), replay_row(), start("a2", 22_000),
+                                      chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000),
+                                      chunk(0, "Other", 25_000, attempt="a2")], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(0, 26_000, 30, attempt="a2")]),
+                    ["Draws mix more than one assistant attempt"])
+
+        expect_fail(root, "draw-after-end",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(6, 99_000, 30)]),
                     ["Draw happened after turn/end"])
-        expect_fail(root, "snapshot-only", base_rows(baseline=0)[:6], log_lines(10_000, []), ["Turn did not complete", "Missing actual file read"])
-        rows = base_rows()
-        rows[6] = chunk(4, "History duplicate", 25_000)
-        expect_fail(root, "delta-before-cut", rows, log_lines(10_000, [(5, 20_000), (6, 30_000)]),
+
+        expect_fail(root, "delta-before-cut",
+                    joined(stages(), [snapshot(baseline=5), replay_row(), chunk(4, "History duplicate", 18_000),
+                                      chunk(5, "Reading", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20)]),
                     ["before the replay cut"])
+
+        expect_fail(root, "same-chunk-twice",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(5, 30_000, 30)]),
+                    ["Draws repeat or reorder one chunk"])
+
+        expect_fail(root, "tool-row-growth-only",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(6, 30_000, 20)]),
+                    ["Assistant text did not grow between draws"])
+
+        expect_fail(root, "snapshot-only",
+                    joined(stages(), [snapshot(), replay_row()]),
+                    log_lines([], text_deltas=None),
+                    ["Turn did not complete", "Missing actual file read"])
     print("Offline live-evidence self-check passed")
 
 

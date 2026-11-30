@@ -18,11 +18,11 @@ import org.json.JSONObject;
  */
 final class LiveConversationView extends TextView {
     static final String TAG = "AoyuonLive";
-    private final Map<String, String> rows = new LinkedHashMap<>();
+    private final Map<String, DisplayEntry> entries = new LinkedHashMap<>();
     private LiveTextDelta latest;
-    private long replayedAtNanos;
+    private long generation;
+    private long appliedAtNanos;
     private int liveDeltas;
-    private int appended;
     private int drawn;
 
     LiveConversationView(Context context) {
@@ -33,40 +33,52 @@ final class LiveConversationView extends TextView {
 
     /** hello: clear the old preview, then rebuild from the replayed rows. */
     void applyReplay(DisplayReplay replay) {
-        rows.clear();
-        for (DisplayEntry entry : replay.getEntries()) rows.put(entry.getId(), render(entry));
+        entries.clear();
+        for (DisplayEntry entry : replay.getEntries()) entries.put(entry.getId(), entry);
         latest = null;
         liveDeltas = 0;
-        appended = 0;
         drawn = 0;
-        replayedAtNanos = System.nanoTime();
+        generation = replay.getGeneration();
         render();
-        Log.i(TAG, "REPLAY rows=" + replay.getEntries().size() + " completed=" + replay.getCompleted());
+        // Sampled after the rebuilt rows are set, so it is the real apply time of this generation.
+        appliedAtNanos = System.nanoTime();
+        Log.i(TAG, "REPLAY generation=" + generation + " rows=" + replay.getEntries().size()
+                + " completed=" + replay.getCompleted());
     }
 
     void upsert(DisplayEntry entry) {
-        rows.put(entry.getId(), render(entry));
+        entries.put(entry.getId(), entry);
         render();
     }
 
     void appendDelta(LiveTextDelta delta) {
         latest = delta;
         liveDeltas++;
-        appended++;
     }
 
     private void render() {
         StringBuilder text = new StringBuilder();
-        for (String row : rows.values()) {
+        for (DisplayEntry entry : entries.values()) {
             if (text.length() > 0) text.append('\n');
-            text.append(row);
+            text.append(row(entry));
         }
         setText(text.toString());
     }
 
+    /** Assistant prose only: tool rows growing must never count as streaming progress. */
+    private int assistantCharacters() {
+        int total = 0;
+        for (DisplayEntry entry : entries.values()) {
+            if (entry instanceof DisplayEntry.AssistantText) {
+                total += ((DisplayEntry.AssistantText) entry).getText().length();
+            }
+        }
+        return total;
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (latest == null || drawn == liveDeltas || liveDeltas == 0 || replayedAtNanos == 0L) return;
+        if (latest == null || drawn == liveDeltas || liveDeltas == 0 || appliedAtNanos == 0L) return;
         if (!isShown() || getWindowVisibility() != VISIBLE) return;
         drawn = liveDeltas;
         try {
@@ -76,8 +88,10 @@ final class LiveConversationView extends TextView {
                     .put("attemptId", latest.getAttemptId())
                     .put("index", latest.getIndex())
                     .put("liveDeltas", liveDeltas)
+                    .put("assistantCharacters", assistantCharacters())
                     .put("characters", getText().length())
-                    .put("replayedAtNanos", replayedAtNanos)
+                    .put("generation", generation)
+                    .put("appliedAtNanos", appliedAtNanos)
                     .put("atNanos", System.nanoTime());
             Log.i(TAG, "DRAW " + event.toString());
         } catch (JSONException error) {
@@ -85,7 +99,7 @@ final class LiveConversationView extends TextView {
         }
     }
 
-    private static String render(DisplayEntry entry) {
+    private static String row(DisplayEntry entry) {
         if (entry instanceof DisplayEntry.Tool) {
             DisplayEntry.Tool tool = (DisplayEntry.Tool) entry;
             String state = tool.getFailed() ? "failed" : tool.getDone() ? "done" : "running";
