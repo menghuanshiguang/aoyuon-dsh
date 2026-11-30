@@ -15,7 +15,8 @@ import androidx.compose.ui.unit.sp
  * Size    {16, 24, 28, 32, 40, 48, 56}     only in size / width / height / requiredSize / minHeight
  * ```
  *
- * Two rules enforce that: `AoyuonDimensValues` compares each container to its set, and
+ * Two checks enforce that: `tools/check-dimens-vs-criteria.py` compares each container with the table
+ * in `docs/14 §3.2` — the table is the only source, no rule keeps a copy — and
  * `AoyuonDimensNamespace` (D-red-7) fails a token that reaches a call site belonging to another
  * container — `spacedBy(18.dp)` as a radius or `.height(Spacing.md)` as a spacing are both red.
  *

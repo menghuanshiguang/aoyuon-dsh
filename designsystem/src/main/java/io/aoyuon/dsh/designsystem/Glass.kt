@@ -223,18 +223,26 @@ fun GlassBar(
         tint = scheme.glassTint.copy(alpha = glassRamp(0.12f, 0.30f, scrolledFraction)),
         elevation = glassRampDp(AoyuonDimens.Spacing.xs, AoyuonDimens.Spacing.lg, scrolledFraction),
     ) {
+        // `docs/05 §二` and R-red-7: the words sit on `surface`, not on the pane. Measured on the
+        // device, this bar's title over the sampled wash was 3.91:1 and the muted subtitle 3.59:1.
+        // A stronger text colour does not repair that — the thing underneath is a bright gradient,
+        // so white and near-black both land around 3.6–3.9. The bar keeps its rim, its blur and its
+        // specular highlight; the plate is inside it.
         Column(
             Modifier
                 .statusBarsPadding()
-                .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.sm),
+                .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.xs)
+                .clip(RoundedCornerShape(AoyuonDimens.Radius.md))
+                .background(scheme.surface)
+                .padding(horizontal = AoyuonDimens.Spacing.md, vertical = AoyuonDimens.Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xxs),
         ) {
-            Text(title, style = TextStyle(fontSize = AoyuonType.title), color = scheme.onGlass)
+            Text(title, style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
             if (subtitle != null && subtitle.isNotEmpty()) {
                 Text(
                     text = subtitle,
                     style = TextStyle(fontSize = AoyuonType.caption),
-                    color = scheme.onGlassMuted,
+                    color = scheme.onSurfaceMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

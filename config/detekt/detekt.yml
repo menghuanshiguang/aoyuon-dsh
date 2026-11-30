@@ -13,13 +13,11 @@ aoyuon:
     # Two kinds of file are exempt, and neither is a loophole:
     #  - com/kyant/** is the vendored library, byte-identical to upstream commit 896a94a. Editing it
     #    is not allowed, and its numbers are not our design decisions.
-    #  - Dimens.kt is the single place numbers are supposed to exist; AoyuonDimensValues guards the
-    #    value set there instead.
+    #  - Dimens.kt is the single place numbers are supposed to exist; its value set is guarded by
+    #    tools/check-dimens-vs-criteria.py against the docs/14 §3.2 table, not by a PSI rule.
     excludes:
       - '**/com/kyant/**'
       - '**/Dimens.kt'
-  AoyuonDimensValues:
-    active: true
   # docs/14 §3.2 v1.2, D-red-7: the same number is legal in one container and red in another.
   AoyuonDimensNamespace:
     active: true
