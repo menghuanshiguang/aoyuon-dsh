@@ -121,8 +121,17 @@ jobs:
           echo "dependency-gate-with-api exit=$red" >> line-b-gate.txt
           echo 'GATE_RED_WITH_API' | tee -a line-b-gate.txt
 
+          # 督查's gap: the restored gate's own output has to reach the transcript, otherwise the
+          # reader only sees a control-flow marker. Capture first, tee second: piping straight into
+          # tee would hand the exit code to tee and turn this gate permanently green.
           restore
-          if ! gate; then echo 'GATE_WRONG: not green after restore'; exit 1; fi
+          set +e
+          restored=$(gate)
+          restored_code=$?
+          set -e
+          printf '%s\n' "$restored" | tee -a line-b-gate.txt
+          echo "dependency-gate-restored exit=$restored_code" >> line-b-gate.txt
+          if [ "$restored_code" -ne 0 ]; then echo 'GATE_WRONG: not green after restore'; exit 1; fi
           echo 'GATE_GREEN_RESTORED' | tee -a line-b-gate.txt
 
       - name: Publish the gate transcript to evidence/line-b-gate
