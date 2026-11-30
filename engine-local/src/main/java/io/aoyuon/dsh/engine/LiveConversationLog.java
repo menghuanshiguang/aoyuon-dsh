@@ -22,6 +22,7 @@ final class LiveConversationLog implements LiveConversationObserver, Closeable {
     private final Consumer<DisplayEntry> entry;
     private final Consumer<LiveTextDelta> text;
     private final BufferedWriter output;
+    private String session = "";
 
     LiveConversationLog(File file, Consumer<DisplayReplay> replay, Consumer<DisplayEntry> entry,
                         Consumer<LiveTextDelta> text) throws IOException {
@@ -32,6 +33,7 @@ final class LiveConversationLog implements LiveConversationObserver, Closeable {
     }
 
     @Override public void onStage(String sessionId, String operation) {
+        session = sessionId;
         append("stage", sessionId, System.nanoTime(), "operation", operation);
         Log.i(LiveConversationView.TAG, operation);
     }
@@ -57,7 +59,7 @@ final class LiveConversationLog implements LiveConversationObserver, Closeable {
     }
 
     @Override public void onEntry(DisplayEntry value) {
-        append("entry", "", System.nanoTime(), "id", value.getId());
+        append("entry", session, System.nanoTime(), "id", value.getId());
         entry.accept(value);
     }
 
@@ -67,8 +69,9 @@ final class LiveConversationLog implements LiveConversationObserver, Closeable {
 
     private void append(String kind, String sessionId, long atNanos, String key, String value) {
         try {
-            JSONObject row = new JSONObject().put("kind", kind).put("sessionId", sessionId)
-                    .put("atNanos", atNanos).put(key, value);
+            JSONObject row = new JSONObject().put("kind", kind).put("atNanos", atNanos).put(key, value);
+            // Every sessionId that is written must match the trace: an empty one would not.
+            if (!sessionId.isEmpty()) row.put("sessionId", sessionId);
             output.write(row.toString());
             output.newLine();
             output.flush();
