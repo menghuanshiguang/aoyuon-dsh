@@ -91,6 +91,23 @@ class LiveConversationReplayTest {
         assertEquals("The line is there.", texts.last { it.id == "a2" }.text)
     }
 
+    @Test
+    fun committedMessageFollowsItsOwnStepNotTheLatestAttempt() {
+        val recorder = Recorder()
+        val evidence = TurnEvidence("s1", recorder)
+        evidence.openSnapshot(packet(), snapshot(baselineText = "", nextIndex = 0))
+        evidence.accept(packet(), frame("chunk", index = 0, text = "Reading."))
+        evidence.accept(packet(), startFrame("a2"))
+        evidence.accept(packet(), frame("chunk", index = 0, text = "The line is there.", attemptId = "a2"))
+        // Step 1 commits only after step 2 already started: it still belongs to a1, not to a2.
+        evidence.accept(packet(), event(2, "assistant/message",
+            """{"turn":1,"step":1,"message":{"role":"assistant","source":{"provider":"deepseek-official","model":"deepseek-flash"},"content":[{"type":"text","text":"Reading."}]},"stream":[]}"""))
+
+        val texts = recorder.entries.filterIsInstance<DisplayEntry.AssistantText>()
+        assertEquals("Reading.", texts.last { it.id == "a1" }.text)
+        assertEquals("The line is there.", texts.last { it.id == "a2" }.text)
+    }
+
     private fun packet() = MuxPacket("{}", System.nanoTime())
 
     private fun startFrame(attemptId: String, turn: Int = 1): JsonObject =

@@ -124,6 +124,7 @@ internal class TurnEvidence(private val session: String, private val observer: L
     private var textDeltas = 0
     private var readWorked = false
     private var actualModel = false
+    private val attemptByStep = mutableMapOf<Int, String>()
     private var liveAttempt: String? = null
     private var replaying = false
     private var generation = 0L
@@ -153,6 +154,9 @@ internal class TurnEvidence(private val session: String, private val observer: L
                 attempts += id
                 baselineIndex[id] = next
                 liveAttempt = id
+                // A subscription that opens mid-step can still attribute that step's committed
+                // message, because the attempt itself names its step.
+                attempt.int("step")?.let { step -> attemptByStep[step] = id }
                 // The accumulated prefix is history, not a live increment; replay it as text.
                 val prefix = attempt["stream"] as? JsonArray ?: JsonArray(emptyList())
                 liveText.setLength(0)
@@ -212,7 +216,9 @@ internal class TurnEvidence(private val session: String, private val observer: L
                     source.string("provider") == LiveConversation.PROVIDER &&
                     source.string("model") == LiveConversation.MODEL)
                 val text = data.obj("message")?.let(::assistantText).orEmpty()
-                val attempt = liveAttempt
+                // Committed text belongs to the attempt that streamed its step, so a message that
+                // arrives after the next step already started still lands on the right row.
+                val attempt = data.int("step")?.let { attemptByStep[it] } ?: liveAttempt
                 if (attempt != null && text.isNotEmpty()) {
                     put(DisplayEntry.AssistantText(attempt, time, text, live = false))
                 }
@@ -272,6 +278,7 @@ internal class TurnEvidence(private val session: String, private val observer: L
                 if (liveAttempt != id) liveText.setLength(0)
                 attempts += id
                 liveAttempt = id
+                frame.int("step")?.let { step -> attemptByStep[step] = id }
                 baselineIndex.putIfAbsent(id, 0)
                 record(packet)
             }
