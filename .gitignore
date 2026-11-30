@@ -11,3 +11,4 @@ local.properties
 *.jks
 *.keystore
 .env
+__pycache__/

@@ -16,6 +16,8 @@ for arch in x64 arm64; do
     cp -- engine-local/src/main/native-addon/index.cjs "$package_dir/index.cjs"
     printf '{"name":"%s","main":"index.cjs","license":"MIT"}\n' "$name" > "$package_dir/package.json"
 done
+# Android has no prebuilt node-addon-system: route its flock to a process-local lock.
+node tools/patch-android-flock.mjs "$work/node_modules"
 cp -- engine-local/generated/dsh-android-addon/upstream/LICENSE "$work/require-builtin-LICENSE"
 cp -- tools/export-descriptors.mjs "$work/"
 mkdir -p "$output"

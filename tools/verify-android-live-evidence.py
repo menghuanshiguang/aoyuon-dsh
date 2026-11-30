@@ -71,7 +71,6 @@ def verify(directory):
     durable = []
     deltas = {}
     delta_text = {}
-    prefix = {}
     attempt_by_step = {}
     order = []
     stream_ids = set()
@@ -106,10 +105,13 @@ def verify(directory):
                 delta_text[key] = assistant["chunk"]["text"]
             continue
         if opening is not None and opening.get("turn") is not None and opening["turn"] == turn:
+            # The drawn-text equation below only holds when nothing was replayed as prose, so a
+            # resumed session is refused instead of being measured with the wrong rule.
+            require(not replayed_text(opening.get("stream")),
+                    "Opening snapshot carries assistant text: not a fresh session, equation does not apply")
             # Not a received start: the snapshot receipt is only a conservative lower bound.
             starts.setdefault(opening["attemptId"], row["atNanos"])
             baseline[opening["attemptId"]] = opening["nextIndex"]
-            prefix[opening["attemptId"]] = replayed_text(opening.get("stream"))
             remember(opening["attemptId"])
             step = opening.get("step")
             if step is not None:
@@ -155,7 +157,7 @@ def verify(directory):
         if attempt is None:
             continue
         text = "".join(block.get("text", "") for block in event["data"]["message"]["content"])
-        seen = prefix.get(attempt, "") + streamed(attempt)
+        seen = streamed(attempt)
         require(text[:len(seen)] == seen, "Committed message does not start with its streamed text")
         require(text == seen, "Committed message contains text that never streamed")
 
@@ -163,12 +165,12 @@ def verify(directory):
         return sum(len(delta_text[(a, i)]) for a, i in delta_text if a == attempt and i <= index)
 
     def on_screen(attempt, index):
-        """What :domain reported as drawn: earlier attempts in full, then this attempt's prefix."""
-        total = len(prefix.get(attempt, "")) + up_to(attempt, index)
+        """What :domain reported as drawn: earlier attempts in full, then this attempt's deltas."""
+        total = up_to(attempt, index)
         for earlier in order:
             if earlier == attempt:
                 break
-            total += len(prefix.get(earlier, "")) + up_to(earlier, float("inf"))
+            total += up_to(earlier, float("inf"))
         return total
 
     reps = [row for row in rows if row["kind"] == "replay"]
@@ -210,7 +212,9 @@ def verify(directory):
     qualifying = []
     for attempt, items in attempts.items():
         items.sort(key=lambda draw: draw["atNanos"])
-        require(all(a["index"] < b["index"] for a, b in zip(items, items[1:])), "Draws repeat or reorder one chunk")
+        require(all(a["index"] <= b["index"] for a, b in zip(items, items[1:])), "Draws reorder a chunk")
+        require(all(a["index"] < b["index"] for a, b in zip(items, items[1:])),
+                "Two draws repeat one chunk index (the engine resent a delta, or the view drew it twice)")
         require(all(a["assistantCharacters"] < b["assistantCharacters"] for a, b in zip(items, items[1:])),
                 "Assistant text did not grow between draws")
         if len(items) >= 2:
