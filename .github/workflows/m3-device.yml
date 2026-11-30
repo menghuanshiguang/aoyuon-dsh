@@ -94,9 +94,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      DEVCTL_TOKEN: ${{ secrets.DEVCTL_TOKEN }}
+      DEVCTL_TOKEN: ${{ secrets.DEVCTL_TOKEN || vars.DEVCTL_TOKEN }}
       DEVCTL_CERT_SHA256: ${{ vars.DEVCTL_CERT_SHA256 }}
-      DEVCTL_CERT_FILE: ${{ runner.temp }}/devctl-aoyuon.pem
+      # A relative path: the `runner` context does not exist in a job-level env block, and that
+      # single mistake made the whole workflow invalid (run 46398083187 started zero jobs).
+      DEVCTL_CERT_FILE: devctl-ca/aoyuon.pem
       DEVCTL_HOST: hk-6.qwq.fan
       DEVCTL_PORT: '36685'
     steps:
@@ -176,8 +178,8 @@ jobs:
           fi
           git config --local --unset-all http.https://github.com/.extraheader || true
 
-  # Deliberately red. The gate is only proven when an off-whitelist method both fails and says so;
-  # the run therefore reports failure by design, and this job's log says which of the two happened.
+  # Green only when the refusal is exactly right, red otherwise. A job that is always red would
+  # make the run's conclusion meaningless (the mirror image of a `| tee` that is always green).
   device-gate-proof:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -185,7 +187,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: An off-whitelist method must be refused
+      - name: An off-whitelist method must be refused, and a whitelisted one must not be
         shell: bash
         run: |
           set +e
@@ -193,10 +195,21 @@ jobs:
           code=$?
           set -e
           printf '%s\n' "$out"
-          echo "gate rc=$code"
-          if [ "$code" -eq 2 ] && printf '%s\n' "$out" | grep -q 'DEVICE_CMD_DENIED'; then
-            echo 'GATE_PROOF: refused with exit 2 and DEVICE_CMD_DENIED; failing this job on purpose'
-          else
-            echo 'GATE_WRONG: an off-whitelist method was not refused with exit 2'
+          if [ "$code" -ne 2 ] || ! printf '%s\n' "$out" | grep -q 'DEVICE_CMD_DENIED'; then
+            echo "DEVICE_GATE_PROOF_BROKEN off-whitelist method rc=$code (expected 2 with DEVICE_CMD_DENIED)"
+            exit 1
           fi
-          exit 1
+          echo 'DEVICE_GATE_PROOF ok method=shell rc=2'
+
+          # A blanket "refuse everything" would pass the check above, so prove it is not that:
+          # device_info has to get past the gate and fail later, on the missing token.
+          set +e
+          allowed=$(python3 tools/device/device_ctl.py device_info 2>&1)
+          allowed_code=$?
+          set -e
+          printf '%s\n' "$allowed"
+          if [ "$allowed_code" -eq 2 ] || printf '%s\n' "$allowed" | grep -q 'DEVICE_CMD_DENIED'; then
+            echo 'DEVICE_GATE_PROOF_BROKEN whitelisted method=device_info was refused by the gate'
+            exit 1
+          fi
+          echo "DEVICE_GATE_PROOF ok method=device_info rc=$allowed_code (no token in this job, so it stops there)"
