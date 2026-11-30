@@ -1,0 +1,7 @@
+------------------------------------------------------------
+Project ':ui'
+------------------------------------------------------------
+
+debugCompileClasspath - Compile classpath for compilation 'debug' (target  (androidJvm)).
++--- project :domain
+\--- project :designsystem
