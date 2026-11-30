@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,9 +76,23 @@ try {
   phase = 'profile import';
   const { loadLayeredEnv } = await import('@deepseek-ai/dsh-app-boot');
   const { runProfile } = await import('@deepseek-ai/dsh/profile-boot');
+  const patchFiles = [join(root, 'android.patch.yml')];
+  const livePort = Number(process.argv[5] ?? '0');
+  if (livePort !== 0) {
+    phase = 'live model credential handoff';
+    const { receiveApiKey } = await import('./live-credential.mjs');
+    process.env.DEEPSEEK_API_KEY = await receiveApiKey(livePort, process.argv[6] ?? '');
+    patchFiles.push(join(root, 'live-read.patch.yml'));
+    // The prompt never contains this fresh marker. A successful read proves real tool execution.
+    writeFileSync(join(state, 'aoyuon-m1-fixture.txt'), `AOYUON_M1_FIXTURE=${randomBytes(12).toString('hex')}\n`, { mode: 0o600 });
+  }
   phase = 'profile startup';
-  const { ctx } = await runProfile({ profile: 'web', environment: loadLayeredEnv('dsh'),
-    patchFiles: [join(root, 'android.patch.yml')], args: ['--host', '127.0.0.1', '--port', '0', '--no-open'] });
+  // DSH's credential resolver uses the frozen launch environment. Keep the CI
+  // credential out of both persistent stores and the environment of child processes.
+  const environment = loadLayeredEnv('dsh');
+  if (livePort !== 0) delete process.env.DEEPSEEK_API_KEY;
+  const { ctx } = await runProfile({ profile: 'web', environment,
+    patchFiles, args: ['--host', '127.0.0.1', '--port', '0', '--no-open'] });
   console.log(`DSH profile entry executed version=${snapshot.dshVersion}`);
   phase = 'local endpoint handoff';
   publishLocalEndpoint(ctx, snapshot.descriptorHash);

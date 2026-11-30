@@ -1,0 +1,22 @@
+# Scoped only to the opt-in, fixed-fixture live test. Use DSH's actual read tool.
+- insert:
+    - id: preset-aoyuon-m1-read
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: aoyuon-m1-read
+        order: 100
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are an assistant for a fixed read-only integration test.
+              complete: true
+              includeRuntimeContext: false
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false

@@ -5,7 +5,7 @@ import io.aoyuon.dsh.protocol.RemoteMethods
 import java.io.Closeable
 import java.io.IOException
 import java.net.Proxy
-import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -13,9 +13,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 
 /** An in-process handoff from the local host. Never included in diagnostic messages. */
 class LocalEngineEndpoint internal constructor(internal val port: Int, internal val cookie: String) {
@@ -40,8 +37,17 @@ class LocalContractMismatch internal constructor(val health: LocalEngineHealth) 
 class LocalEngineConnection internal constructor(
     val health: LocalEngineHealth,
     val webSocketStatus: Int,
-    private val transport: Closeable,
+    private val transport: LocalSessionTransport,
 ) : Closeable {
+    private val started = AtomicBoolean()
+
+    /** One fixture conversation per connection, off the UI thread. */
+    @Throws(IOException::class, InterruptedException::class)
+    fun runLiveConversation(observer: LiveConversationObserver): LiveConversationResult {
+        check(started.compareAndSet(false, true)) { "A live conversation was already started" }
+        return LiveConversation(transport, observer).run()
+    }
+
     override fun close() = transport.close()
 }
 
@@ -69,26 +75,15 @@ class LocalEngineClient {
         val health = checkHealth(endpoint, expected)
         if (health.clientHash != health.engineHash) throw LocalContractMismatch(health)
 
-        val upgrade = CompletableFuture<Int>()
-        val socket = HTTP.newWebSocket(request(endpoint, "api/remote.mux"), object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                upgrade.complete(response.code)
-            }
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(1000, null)
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                upgrade.completeExceptionally(IOException("Local engine WebSocket upgrade failed", t))
-            }
-        })
+        val mux = SessionMux()
+        val requestForEndpoint = { path: String -> request(endpoint, path) }
+        val socket = HTTP.newWebSocket(requestForEndpoint("api/remote.mux"), mux)
         var connected = false
         try {
-            val status = upgrade.get(5, TimeUnit.SECONDS)
+            val status = mux.upgrade.get(5, TimeUnit.SECONDS)
             if (status != 101) throw IOException("Unexpected local engine WebSocket status $status")
             connected = true
-            return LocalEngineConnection(health, status, Closeable { socket.close(1000, null) })
+            return LocalEngineConnection(health, status, LocalSessionTransport(HTTP, requestForEndpoint, socket, mux))
         } catch (failure: ExecutionException) {
             throw IOException("Local engine WebSocket upgrade failed", failure.cause)
         } catch (failure: TimeoutException) {

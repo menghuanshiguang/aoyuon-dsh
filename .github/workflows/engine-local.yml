@@ -2,7 +2,7 @@ name: Android engine host
 
 on:
   push:
-    branches: [main, m1-client-handshake]
+    branches: [main, m1-client-handshake, m1-live-conversation]
     paths:
       - 'engine-local/**'
       - 'domain/**'
