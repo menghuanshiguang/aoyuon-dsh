@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: m2-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   digest:
     runs-on: ubuntu-24.04
@@ -38,9 +42,16 @@ jobs:
       - name: Offline evidence self-check
         shell: bash
         run: python3 -u tools/self-check-live-evidence.py
+      - name: Prepare the engine assets the APK needs
+        shell: bash
+        run: |
+          npm install --global --no-audit --no-fund pnpm@11.28.5
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          bash tools/prepare-node-mobile.sh
+          bash tools/prepare-dsh-android-addon.sh
+          bash tools/prepare-dsh-engine.sh
       - name: Compile, lint and test the digest plumbing
         shell: bash
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           gradle --no-daemon --no-build-cache --console=plain \
             :domain:test :engine-local:assembleDebug :engine-local:lintDebug

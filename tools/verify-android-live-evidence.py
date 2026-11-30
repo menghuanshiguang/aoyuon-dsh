@@ -264,7 +264,8 @@ def verify(directory):
         total = sum(1 for a, _ in delta_text if a == attempt)
         if total == 0:
             continue
-        needed = max(2, math.ceil(total * 0.15))
+        # min(total, ...) keeps a one-delta attempt from needing two paints it can never produce.
+        needed = min(total, max(2, math.ceil(total * 0.15)))
         got = len(attempts.get(attempt, []))
         require(got >= needed, f"Only {got} counted draws for {total} deltas in attempt {attempt} "
                                f"(floor {needed})")
