@@ -44,7 +44,17 @@ DEVICE_SHOT = f"{DEVICE_DIR}/shot.png"
 
 HOST_DEFAULT = "hk-6.qwq.fan"
 PORT_DEFAULT = 36685
-MAX_APK_BYTES = 50 * 1024 * 1024
+# The APK does not travel through this channel. Measured: 2 MB takes 16 s (~250 KB/s), 8 MB takes
+# 30 s, and 20 MB breaks the pipe, so 241 MB would need 16 min and could not finish. The phone
+# reaches GitHub at 5.2 MB/s (136981922 bytes in 26.1 s), so `install` downloads it there instead,
+# and only from under this prefix: our own repository, the one rolling tag.
+RELEASE_URL_PREFIX = (
+    "https://github.com/menghuanshiguang/aoyuon-dsh/releases/download/device-apk-latest/")
+# Anything after the prefix is one plain asset name: no `..`, no query string, no second host.
+ASSET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+CURL_SECONDS = 600
+MAX_APK_BYTES = 400 * 1024 * 1024     # a sanity bound on what arrived, not a channel limit
+SHA256 = re.compile(r"[0-9a-f]{64}")
 MAX_PULL_BYTES = 40 * 1024 * 1024
 
 DENIED = 2
@@ -273,15 +283,14 @@ def do_device_info(channel, _options):
 
 
 def do_install(channel, options):
-    try:
-        with open(options.apk, "rb") as handle:
-            payload = handle.read()
-    except OSError as error:
-        raise Failure(f"DEVICE_APK_UNREADABLE {error.strerror}") from None
-    if not payload:
-        raise Failure("DEVICE_APK_EMPTY")
-    if len(payload) > MAX_APK_BYTES:
-        raise Failure(f"DEVICE_APK_TOO_LARGE {len(payload)} > {MAX_APK_BYTES}")
+    url = (options.url or "").strip()
+    digest = (options.sha256 or "").strip().lower()
+    if not url.startswith(RELEASE_URL_PREFIX):
+        raise Failure(f"DEVICE_URL_NOT_ALLOWED url={url[:120]} allowed_prefix={RELEASE_URL_PREFIX}")
+    if not ASSET_NAME.fullmatch(url[len(RELEASE_URL_PREFIX):]):
+        raise Failure(f"DEVICE_URL_NOT_ALLOWED url={url[:120]} asset_name_only")
+    if not SHA256.fullmatch(digest):
+        raise Failure(f"DEVICE_SHA256_INVALID sha256={digest[:80] or 'none'}")
 
     # S-red-9: start from the same state every run. A leftover package from a crashed run would
     # change the install path, the app data and even the process identity gfxinfo reports.
@@ -294,26 +303,70 @@ def do_install(channel, options):
         forced = True
         emit("PKG_STATE reinstall=forced")
 
-    channel.command("push", [DEVICE_APK], base64.b64encode(payload).decode(), timeout=600)
-    installed = channel.shell(f"pm install -r {DEVICE_APK}", timeout=600).strip()
+    channel.shell(f"mkdir -p {DEVICE_DIR} && rm -f {DEVICE_APK} {DEVICE_SHOT}")
+    started = time.monotonic()
+    # curl's exit code comes back as stdout: the transport turns a non-zero rc into an exception,
+    # and the code itself is what tells a 404 from an unreachable host.
+    text = channel.shell(
+        f'curl -fL --max-redirs 3 -m {CURL_SECONDS} -o {DEVICE_APK} {url}; echo "CURL_RC=$?"',
+        timeout=CURL_SECONDS + 120)
+    seconds = time.monotonic() - started
+    rc = ""
+    for line in text.splitlines():
+        if line.startswith("CURL_RC="):
+            rc = line.split("=", 1)[1].strip()
+    if rc != "0":
+        raise Failure(f"DEVICE_DOWNLOAD_FAILED rc={rc or 'none'} {text.strip()[-200:]}")
+
+    facts = {}
+    for line in channel.shell(
+            f'echo "bytes=$(wc -c < {DEVICE_APK})"; '
+            f'echo "sha256=$(sha256sum {DEVICE_APK} | cut -c1-64)"').splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() and value.strip():
+            facts[key.strip()] = value.strip()
+    try:
+        size = int(facts.get("bytes", "0"))
+    except ValueError:
+        raise Failure(f"DEVICE_DOWNLOAD_UNREADABLE bytes={facts.get('bytes', 'none')}") from None
+    device_digest = facts.get("sha256", "")
+    if size == 0:
+        raise Failure("DEVICE_DOWNLOAD_EMPTY the file did not arrive")
+    if size > MAX_APK_BYTES:
+        raise Failure(f"DEVICE_APK_TOO_LARGE {size} > {MAX_APK_BYTES}")
+    rate = (size / (1024 * 1024)) / seconds if seconds else 0.0
+    emit(f"DEVICE_DOWNLOAD bytes={size} sha256={device_digest or 'none'} seconds={seconds:.1f} "
+         f"rate_mib_s={rate:.2f} url={url}")
+    if device_digest != digest:
+        raise Failure(f"DEVICE_APK_SHA_MISMATCH expected={digest} got={device_digest or 'none'}")
+
+    installed = channel.shell(f"pm install -r {DEVICE_APK}", timeout=900).strip()
     path = channel.shell(f"pm path {PACKAGE}").strip()
     if "package:" not in path:
-        raise Failure(f"DEVICE_INSTALL_UNVERIFIED {installed[:80]} {path[:80]}")
-    digest = hashlib.sha256(payload).hexdigest()
-    emit(f"DEVICE_PUSH path={DEVICE_APK} bytes={len(payload)} sha256={digest}")
-    return {"method": "install", "before": before, "reinstall": forced, "bytes": len(payload),
-            "sha256": digest, "installed": installed.splitlines()[-1] if installed else "",
+        raise Failure(f"DEVICE_INSTALL_UNVERIFIED {installed[-80:]} {path[-80:]}")
+    emit("PKG_STATE after=installed")
+    return {"method": "install", "before": before, "reinstall": forced, "url": url,
+            "bytes": size, "sha256": device_digest, "seconds": round(seconds, 1),
+            "rate_mib_s": round(rate, 2),
+            "installed": installed.splitlines()[-1] if installed else "",
             "path": path.split("package:", 1)[1].splitlines()[0]}
 
 
 def do_launch(channel, options):
-    extra = ""
+    # docs/14 §10.4 pins the scenario extra. The app needs its own boot extra as well: without
+    # `--ez openUi true`, EngineActivity only shows its idle shell (a status line and a 启动 DSH
+    # button), the engine is never started, and a screenshot or a gfxinfo summary taken of that
+    # measures an empty view rather than the app. `openUi` boots the in-process engine and then
+    # opens the :ui page on that same connection (the M2 handoff).
+    extra = " --ez openUi true"
     if options.scenario:
-        extra = f" --es aoyuon.scenario {options.scenario}"
+        extra += f" --es aoyuon.scenario {options.scenario}"
     text = channel.shell(f"am start -W -n {ACTIVITY}{extra}", timeout=120)
     if "Error" in text:
         raise Failure("DEVICE_LAUNCH_FAILED " + text.strip()[:120])
-    return {"method": "launch", "package": PACKAGE, "scenario": options.scenario}
+    emit(f"DEVICE_LAUNCH package={PACKAGE} scenario={options.scenario or 'none'} boot_extra=openUi")
+    return {"method": "launch", "package": PACKAGE, "scenario": options.scenario,
+            "boot_extra": "openUi"}
 
 
 def do_stop(channel, _options):
@@ -325,7 +378,7 @@ def do_stop(channel, _options):
     channel.shell(f"rm -rf {DEVICE_DIR}")
     left = channel.shell(f"pm list packages {PACKAGE}")
     still_there = PACKAGE in left
-    emit(f"DEVICE_CLEANUP dir={DEVICE_DIR}", f"PKG_STATE after={'installed' if still_there else 'absent'}")
+    emit(f"DEVICE_CLEANUP ok path={DEVICE_DIR}/", f"PKG_STATE after={'installed' if still_there else 'absent'}")
     if still_there:
         raise Failure("DEVICE_UNINSTALL_FAILED the package survived the cleanup")
     return {"method": "stop", "cleaned": True, "package_present": False}
@@ -466,10 +519,12 @@ def validate(method, options):
         raise Denied(f"unsafe logcat filter {options.filter!r}")
 
 
+
 def parser_for(method):
     parser = argparse.ArgumentParser(prog=f"device_ctl.py {method}")
     if method == "install":
-        parser.add_argument("--apk", required=True)
+        parser.add_argument("--url", required=True)
+        parser.add_argument("--sha256", required=True)
     elif method == "launch":
         parser.add_argument("--scenario", default="", choices=["", "perf-scroll-v1"])
     elif method == "screencap":

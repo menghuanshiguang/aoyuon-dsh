@@ -2,16 +2,28 @@ name: M3 device (real phone over frp)
 
 # Three jobs, on purpose:
 #
-#   apk               builds the debug APK and unit-tests the whitelist gate (no device needed)
-#   device            connects to the phone through the frp tunnel and produces the evidence
-#   device-gate-proof sends one method that is not on the whitelist and is red by design
+#   apk               builds the debug APK, unit-tests the whitelist gate, and publishes the APK as
+#                     one rolling release asset (no device needed)
+#   device            connects to the phone through the frp tunnel, installs from that asset and
+#                     produces the evidence
+#   device-gate-proof runs the same proof as a job of its own, so that a broken gate is visible
+#                     without a phone
 #
-# The last job always ends red: that is the proof, and it is why a run of this workflow reports
-# failure even when the phone job is green. Read the job statuses, not the run conclusion.
+# The gate proof is green only when the refusal is exactly right (exit 2 + DEVICE_CMD_DENIED) *and*
+# a listed method still gets through; it is red when either half is wrong. A job that is red no
+# matter what would make the run's conclusion meaningless, the mirror image of a `| tee` that is
+# always green. The transcript is also written into the device job's evidence as
+# gate-denied.markers / gate-allowed.markers, per docs/14 §1.4.
+#
+# Why the APK is a release asset and not sent down the control channel: measured, the channel moves
+# ~250 KB/s and the pipe breaks above 20 MB, so a 241 MB APK cannot cross it (16 min, and it dies);
+# the phone reaches GitHub at 5.2 MB/s (136981922 bytes in 26.1 s).
 #
 # The phone belongs to a person. This workflow installs only our own package, writes only
 # /data/local/tmp/aoyuon/, clears it before finishing, and `night_mode` puts the owner's dark-mode
-# setting back before it returns.
+# setting back before it returns. Every device command goes through tools/device/device_ctl.py and
+# its allow-list; the APK comes from one pinned URL prefix and is checked against a sha256 before
+# `pm install`.
 
 on:
   push:
@@ -50,6 +62,9 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    outputs:
+      apk_url: ${{ steps.release.outputs.url }}
+      apk_sha256: ${{ steps.release.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,7 +95,10 @@ jobs:
           bash tools/prepare-node-mobile.sh
           bash tools/prepare-dsh-android-addon.sh
           bash tools/prepare-dsh-engine.sh
-          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
+          # The phone is arm64; the emulator jobs on this repository build x86_64 and pass nothing,
+          # so this property is what keeps one build from carrying both ABIs (241 MB -> about half).
+          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain \
+            -PaoyuonAbi=arm64-v8a :engine-local:assembleDebug
           ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
 
       - uses: actions/upload-artifact@v4
@@ -89,11 +107,35 @@ jobs:
           path: engine-local/build/outputs/apk/debug/engine-local-debug.apk
           if-no-files-found: error
 
+      # 241 MB cannot travel through the control channel, so the phone fetches the APK itself.
+      # A fixed tag keeps one asset, replaced every run instead of piling up.
+      - name: Publish the APK as a rolling release asset
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag=device-apk-latest
+          apk=engine-local/build/outputs/apk/debug/engine-local-debug.apk
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --title 'Device APK (rolling)' \
+                 --notes 'Rolling asset used by the M3 device job. Replaced on every run.'
+          gh release delete-asset "$tag" engine-local-debug.apk --yes >/dev/null 2>&1 || true
+          gh release upload "$tag" "$apk" --clobber
+          digest=$(sha256sum "$apk" | cut -d" " -f1)
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${tag}/engine-local-debug.apk"
+          echo "APK_RELEASE url=${url} sha256=${digest} bytes=$(stat -c %s "$apk")"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${digest}" >> "$GITHUB_OUTPUT"
+
   device:
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
+      APK_URL: ${{ needs.apk.outputs.apk_url }}
+      APK_SHA256: ${{ needs.apk.outputs.apk_sha256 }}
       DEVCTL_TOKEN: ${{ secrets.DEVCTL_TOKEN || vars.DEVCTL_TOKEN }}
       DEVCTL_CERT_SHA256: ${{ vars.DEVCTL_CERT_SHA256 }}
       # A relative path: the `runner` context does not exist in a job-level env block, and that
@@ -105,10 +147,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: aoyuon-m3-apk
-          path: engine-local/build/outputs/apk/debug
+      # docs/14 §1.4: the refusal transcript goes into this job's evidence too, as
+      # gate-denied.markers, so the run carries it next to the green one. No phone is touched here.
+      - name: Prove the allow-list bites, and keep the transcript as evidence
+        shell: bash
+        run: bash tools/device/gate_proof.sh evidence
 
       # stdout is one JSON line, stderr carries the docs/14 §10.5 markers; probe.sh keeps them
       # apart and prints both, so the log is readable and the JSON files stay parseable.
@@ -123,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/device/probe.sh evidence install install \
-            --apk engine-local/build/outputs/apk/debug/engine-local-debug.apk
+            --url "$APK_URL" --sha256 "$APK_SHA256"
 
       - name: Launch, screenshot, frames, logcat, night mode
         shell: bash
@@ -187,29 +230,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # One implementation, two callers: this job runs it without a directory, the device job runs
+      # the same script into its evidence directory.
       - name: An off-whitelist method must be refused, and a whitelisted one must not be
         shell: bash
-        run: |
-          set +e
-          out=$(python3 tools/device/device_ctl.py shell --command "reboot" 2>&1)
-          code=$?
-          set -e
-          printf '%s\n' "$out"
-          if [ "$code" -ne 2 ] || ! printf '%s\n' "$out" | grep -q 'DEVICE_CMD_DENIED'; then
-            echo "DEVICE_GATE_PROOF_BROKEN off-whitelist method rc=$code (expected 2 with DEVICE_CMD_DENIED)"
-            exit 1
-          fi
-          echo 'DEVICE_GATE_PROOF ok method=shell rc=2'
-
-          # A blanket "refuse everything" would pass the check above, so prove it is not that:
-          # device_info has to get past the gate and fail later, on the missing token.
-          set +e
-          allowed=$(python3 tools/device/device_ctl.py device_info 2>&1)
-          allowed_code=$?
-          set -e
-          printf '%s\n' "$allowed"
-          if [ "$allowed_code" -eq 2 ] || printf '%s\n' "$allowed" | grep -q 'DEVICE_CMD_DENIED'; then
-            echo 'DEVICE_GATE_PROOF_BROKEN whitelisted method=device_info was refused by the gate'
-            exit 1
-          fi
-          echo "DEVICE_GATE_PROOF ok method=device_info rc=$allowed_code (no token in this job, so it stops there)"
+        run: bash tools/device/gate_proof.sh

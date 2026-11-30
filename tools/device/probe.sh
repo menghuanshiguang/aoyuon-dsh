@@ -14,7 +14,9 @@ name=${2:?usage: probe.sh <evidence dir> <name> <method> [options...]}
 method=${3:?usage: probe.sh <evidence dir> <name> <method> [options...]}
 shift 3
 
-here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# $0 is the fallback because BASH_SOURCE is not set in every shell that runs this.
+self=${BASH_SOURCE[0]:-$0}
+here=$(cd -- "$(dirname -- "$self")" && pwd)
 mkdir -p "$directory"
 
 python3 -u "$here/device_ctl.py" "$method" "$@" \

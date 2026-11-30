@@ -2,6 +2,16 @@ plugins {
     id("com.android.application")
 }
 
+// The M3 device job ships to an arm64 phone and passes -PaoyuonAbi=arm64-v8a; the emulator jobs
+// need x86_64 and pass nothing, so the default keeps both. Dropping x86_64 outright would break
+// every AVD job on this repository.
+val aoyuonAbis: List<String> = (findProperty("aoyuonAbi") as String?)
+    ?.split(",")
+    ?.map(String::trim)
+    ?.filter(String::isNotEmpty)
+    ?.takeIf(List<String>::isNotEmpty)
+    ?: listOf("arm64-v8a", "x86_64")
+
 android {
     namespace = "io.aoyuon.dsh.engine"
     compileSdk = 35
@@ -20,7 +30,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += aoyuonAbis }
         externalNativeBuild {
             cmake { arguments += "-DANDROID_STL=c++_shared" }
         }

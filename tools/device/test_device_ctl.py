@@ -141,28 +141,52 @@ class DeviceBehaviourTest(unittest.TestCase):
         self.assertIn("DEVICE_CLEANUP", markers)
         self.assertFalse(payload["package_present"])
 
+    def test_launch_asks_the_app_to_boot_its_engine(self):
+        # An idle shell screenshots the same as a working one; only the boot extra tells them apart.
+        payload, channel, markers = self.run_handler(
+            "launch", type("Options", (), {"scenario": "perf-scroll-v1"})(),
+            **{"am start": "Status: ok"})
+        started = next(c for c in channel.commands if c.startswith("am start"))
+        self.assertIn("--ez openUi true", started)
+        self.assertIn("--es aoyuon.scenario perf-scroll-v1", started)
+        self.assertIn("DEVICE_LAUNCH", markers)
+        self.assertEqual(payload["boot_extra"], "openUi")
+
+    def test_launch_without_a_scenario_still_boots_the_engine(self):
+        _, channel, _ = self.run_handler(
+            "launch", type("Options", (), {"scenario": ""})(), **{"am start": "Status: ok"})
+        started = next(c for c in channel.commands if c.startswith("am start"))
+        self.assertIn("--ez openUi true", started)
+        self.assertNotIn("aoyuon.scenario", started)
+
+    def test_a_failed_launch_is_red(self):
+        with self.assertRaises(device.Failure) as raised:
+            self.run_handler("launch", type("Options", (), {"scenario": ""})(),
+                             **{"am start": "Error: Activity not started, unable to resolve Intent"})
+        self.assertIn("DEVICE_LAUNCH_FAILED", str(raised.exception))
+
     def test_stop_fails_if_the_package_survives(self):
         with self.assertRaises(device.Failure) as raised:
             self.run_handler("stop", None, **{"pm list packages": "package:io.aoyuon.dsh.engine"})
         self.assertIn("DEVICE_UNINSTALL_FAILED", str(raised.exception))
 
     def test_install_forces_a_reinstall_when_a_previous_run_left_the_package(self):
-        with open("/tmp/aoyuon-test.apk", "wb") as handle:
-            handle.write(b"apk-bytes")
-        options = type("Options", (), {"apk": "/tmp/aoyuon-test.apk"})()
+        options = type("Options", (), {"url": RELEASE_URL, "sha256": DIGEST})()
         _, channel, markers = self.run_handler(
             "install", options,
-            **{"pm list packages": "package:io.aoyuon.dsh.engine", "pm path": "package:/data/app/x/base.apk"})
+            **{"pm list packages": "package:io.aoyuon.dsh.engine",
+               "pm path": "package:/data/app/x/base.apk", "curl -fL": "CURL_RC=0\n",
+               "cut -c1-64": f"bytes=1234\nsha256={DIGEST}\n"})
         self.assertIn("PKG_STATE before=installed", markers)
         self.assertIn("PKG_STATE reinstall=forced", markers)
         self.assertIn("pm uninstall io.aoyuon.dsh.engine", " | ".join(channel.commands))
 
     def test_install_on_a_clean_device_does_not_uninstall_anything(self):
-        with open("/tmp/aoyuon-test.apk", "wb") as handle:
-            handle.write(b"apk-bytes")
-        options = type("Options", (), {"apk": "/tmp/aoyuon-test.apk"})()
+        options = type("Options", (), {"url": RELEASE_URL, "sha256": DIGEST})()
         payload, channel, markers = self.run_handler(
-            "install", options, **{"pm list packages": "", "pm path": "package:/data/app/x/base.apk"})
+            "install", options, **{"pm list packages": "", "pm path": "package:/data/app/x/base.apk",
+                                   "curl -fL": "CURL_RC=0\n",
+                                   "cut -c1-64": f"bytes=1234\nsha256={DIGEST}\n"})
         self.assertIn("PKG_STATE before=absent", markers)
         self.assertNotIn("pm uninstall", " | ".join(channel.commands))
         self.assertEqual(payload["before"], "absent")
@@ -240,14 +264,99 @@ class DeviceBehaviourTest(unittest.TestCase):
                 **{"topResumedActivity": "topResumedActivity=ActivityRecord io.aoyuon.dsh.engine"})
         self.assertIn("DEVICE_GFXINFO_FRAMESTATS_MISSING", str(raised.exception))
 
-    def test_oversized_apk_is_refused_before_it_is_sent(self):
+
+
+RELEASE_URL = ("https://github.com/menghuanshiguang/aoyuon-dsh/releases/download/"
+               "device-apk-latest/engine-local-debug.apk")
+DIGEST = "a" * 64
+
+
+class ReleaseDownloadTest(unittest.TestCase):
+    """241 MB cannot cross one JSON Lines message (20 MB breaks the pipe), so the phone fetches."""
+
+    def channel(self, curl="CURL_RC=0\n", probe=None, listed=""):
+        return FakeChannel(default="Success\n", answers={
+            "pm list packages": listed,
+            "pm path": "package:/data/app/x/base.apk",
+            "curl -fL": curl,
+            "cut -c1-64": probe if probe is not None else f"bytes=1234\nsha256={DIGEST}\n",
+        })
+
+    def install(self, channel, url=RELEASE_URL, digest=DIGEST):
+        options = type("Options", (), {"url": url, "sha256": digest})()
+        markers = io.StringIO()
+        with contextlib.redirect_stderr(markers):
+            payload = device.do_install(channel, options)
+        return payload, channel, markers.getvalue()
+
+    def test_the_download_is_single_shot_and_bounded(self):
+        payload, channel, markers = self.install(self.channel())
+        curl = next(c for c in channel.commands if c.startswith("curl "))
+        self.assertIn("-fL", curl)
+        self.assertIn("--max-redirs 3", curl)
+        self.assertIn(f"-m {device.CURL_SECONDS}", curl)
+        self.assertIn("-o /data/local/tmp/aoyuon/app.apk", curl)
+        self.assertIn(payload["url"], curl)
+        self.assertNotIn("push", " | ".join(channel.commands))
+        self.assertIn("DEVICE_DOWNLOAD bytes=1234", markers)
+
+    def test_only_our_own_release_prefix_is_accepted(self):
+        for url in ("http://evil.example/engine-local-debug.apk",
+                    "https://github.com/someone-else/aoyuon-dsh/releases/download/device-apk-latest/x.apk",
+                    "https://github.com/menghuanshiguang/aoyuon-dsh/releases/download/other-tag/x.apk",
+                    "https://github.com/menghuanshiguang/aoyuon-dsh/releases/download/device-apk-latest/../../x",
+                    ""):
+            with self.subTest(url=url):
+                channel = self.channel()
+                with self.assertRaises(device.Failure) as raised:
+                    self.install(channel, url=url)
+                self.assertIn("DEVICE_URL_NOT_ALLOWED", str(raised.exception))
+                self.assertEqual(channel.commands, [])
+
+    def test_a_malformed_checksum_is_refused_before_dialling(self):
+        for digest in ("", "a" * 63, "a" * 65, "z" * 64, DIGEST + "\nrm -rf /", DIGEST[:-1]):
+            with self.subTest(digest=digest[:8]):
+                channel = self.channel()
+                with self.assertRaises(device.Failure) as raised:
+                    self.install(channel, digest=digest)
+                self.assertIn("DEVICE_SHA256_INVALID", str(raised.exception))
+                self.assertEqual(channel.commands, [])
+
+    def test_an_uppercase_checksum_is_normalised_not_refused(self):
+        payload, _, _ = self.install(self.channel(), digest=DIGEST.upper())
+        self.assertEqual(payload["sha256"], DIGEST)
+
+    def test_the_downloaded_apk_must_hash_the_same_as_the_one_we_built(self):
+        with self.assertRaises(device.Failure) as raised:
+            self.install(self.channel(probe=f"bytes=1234\nsha256={'d' * 64}\n"))
+        self.assertIn("DEVICE_APK_SHA_MISMATCH", str(raised.exception))
+
+    def test_a_failed_curl_is_red_and_not_an_empty_install(self):
+        for curl in ("CURL_RC=22\n", "CURL_RC=28\n", "curl: (7) Failed to connect\n"):
+            with self.subTest(curl=curl.strip()):
+                channel = self.channel(curl=curl)
+                with self.assertRaises(device.Failure) as raised:
+                    self.install(channel)
+                self.assertIn("DEVICE_DOWNLOAD_FAILED", str(raised.exception))
+                self.assertNotIn("pm install", " | ".join(channel.commands))
+
+    def test_zero_bytes_is_red_even_when_the_checksum_line_looks_right(self):
+        with self.assertRaises(device.Failure) as raised:
+            self.install(self.channel(probe=f"bytes=0\nsha256={DIGEST}\n"))
+        self.assertIn("DEVICE_DOWNLOAD_EMPTY", str(raised.exception))
+
+    def test_the_checksum_is_checked_before_the_install(self):
+        _, channel, _ = self.install(self.channel())
+        probe = next(i for i, c in enumerate(channel.commands) if "cut -c1-64" in c)
+        install = next(i for i, c in enumerate(channel.commands) if "pm install -r" in c)
+        self.assertLess(probe, install)
+
+    def test_an_oversized_download_is_refused(self):
         original = device.MAX_APK_BYTES
         device.MAX_APK_BYTES = 4
         try:
-            with open("/tmp/aoyuon-test.apk", "wb") as handle:
-                handle.write(b"12345")
             with self.assertRaises(device.Failure) as raised:
-                device.do_install(FakeChannel(), type("Options", (), {"apk": "/tmp/aoyuon-test.apk"})())
+                self.install(self.channel(probe=f"bytes=5\nsha256={DIGEST}\n"))
             self.assertIn("DEVICE_APK_TOO_LARGE", str(raised.exception))
         finally:
             device.MAX_APK_BYTES = original
