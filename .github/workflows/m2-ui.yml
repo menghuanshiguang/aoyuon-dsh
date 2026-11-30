@@ -48,3 +48,29 @@ jobs:
         run: |
           gradle --no-daemon --console=plain \
             --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate
+      # 督查's rebuttal, run where Gradle exists: the gate must go red when :domain
+      # exposes :protocol with `api`, and green again once it is `implementation`.
+      - name: Dependency gate counter-proof
+        shell: bash
+        run: |
+          set -uo pipefail
+          gate() {
+            gradle --no-daemon --console=plain \
+              --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate 2>&1
+          }
+          cp domain/build.gradle.kts /tmp/domain.build.gradle.kts
+          restore() { cp /tmp/domain.build.gradle.kts domain/build.gradle.kts; }
+          trap restore EXIT
+
+          if ! gate; then echo 'GATE_WRONG: red on a correct design'; exit 1; fi
+          echo 'GATE_GREEN_BASELINE'
+
+          sed -i 's/^plugins {/plugins {\n    `java-library`/' domain/build.gradle.kts
+          sed -i 's/implementation(project(":protocol"))/api(project(":protocol"))/' domain/build.gradle.kts
+          grep -q 'api(project(":protocol"))' domain/build.gradle.kts || { echo 'GATE_SETUP: api not injected'; exit 1; }
+          if gate; then echo 'GATE_WRONG: stayed green with api, the gate proves nothing'; exit 1; fi
+          echo 'GATE_RED_WITH_API'
+
+          restore
+          if ! gate; then echo 'GATE_WRONG: not green after restore'; exit 1; fi
+          echo 'GATE_GREEN_RESTORED'
