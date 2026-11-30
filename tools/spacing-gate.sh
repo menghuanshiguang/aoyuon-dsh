@@ -7,7 +7,7 @@
 #   1  clean tree                                     -> exit 0
 #   2  a stray `padding(10.dp)` in :designsystem      -> exit≠0, AoyuonLiteralDp
 #   3  probe removed                                  -> exit 0
-#   4  `10.dp` smuggled into AoyuonDimens.Spacing     -> exit≠0, AoyuonDimensValues
+#   4  `44.dp` smuggled into AoyuonDimens.Size        -> exit≠0, DIMENS_VS_CRITERIA mismatch
 #   5  Dimens.kt restored                             -> exit 0
 #   6  `height(AoyuonDimens.Spacing.md)` — a gap in a size slot -> exit≠0, AoyuonDimensNamespace
 #   7  probe removed                                  -> exit 0, SPACING_GATE_GREEN_RESTORED
@@ -109,20 +109,37 @@ echo "=== 3/7 probe removed, expected green ==="
 expect_green SPACING_GATE_RESTORED
 die_if_baseline_broken probe-not-removed
 
-echo "=== 4/7 an eighth spacing value inside AoyuonDimens, expected red on AoyuonDimensValues ==="
+echo "=== 4/7 a value the table does not have, expected red on check-dimens-vs-criteria ==="
+# `docs/14` v1.7 D-red-8: a green run does not prove the checker can fail. 44 is a real design number
+# that the table rejects (44 is an iOS touch constant), and it goes into Size rather than Spacing so
+# that only the checker can notice it: AoyuonLiteralDp does not fire inside Dimens.kt, and the rule
+# that used to hold a second copy of the table is retired in v1.6. That is what makes this red
+# attributable to the checker and to nothing else.
 python3 - "$dimens" <<'PY'
 import sys
 path = sys.argv[1]
 text = open(path).read()
-needle = "    object Spacing {\n"
-assert needle in text, "AoyuonDimens.Spacing not found"
-open(path, "w").write(text.replace(needle, needle + "        val drifted = 10.dp\n", 1))
+needle = "    object Size {\n"
+assert needle in text, "AoyuonDimens.Size not found"
+open(path, "w").write(text.replace(needle, needle + "        val drifted = 44.dp\n", 1))
 PY
-expect_red_on SPACING_GATE_DIMENS_PROVEN_RED AoyuonDimensValues
+python3 tools/check-dimens-vs-criteria.py --criteria "$criteria"
+code=$?
+echo "SPACING_GATE_DIMENS_PROVEN_RED exit=$code criteria=$criteria"
+if [ "$code" -eq 0 ]; then
+    echo "SPACING_GATE_BROKEN SPACING_GATE_DIMENS_PROVEN_RED the checker stayed green on a drifted value"
+    fail=1
+fi
 git checkout -- "$dimens"
 
 echo "=== 5/7 Dimens restored, expected green ==="
-expect_green SPACING_GATE_DIMENS_RESTORED
+python3 tools/check-dimens-vs-criteria.py --criteria "$criteria"
+code=$?
+echo "SPACING_GATE_DIMENS_RESTORED exit=$code"
+if [ "$code" -ne 0 ]; then
+    echo "SPACING_GATE_BROKEN SPACING_GATE_DIMENS_RESTORED the checker did not come back green"
+    fail=1
+fi
 die_if_baseline_broken dimens-not-restored
 
 echo "=== 6/7 a spacing token in a size slot, expected red on AoyuonDimensNamespace ==="

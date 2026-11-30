@@ -1,5 +1,6 @@
 package io.aoyuon.dsh.designsystem
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,4 +180,32 @@ fun GlassIconButton(
             contentAlignment = Alignment.Center,
         ) { icon() }
     }
+}
+
+/**
+ * Content on an opaque plate, inside a glass pane.
+ *
+ * `docs/05 §二` puts glass on containers and controls, never on content. That is not a style
+ * preference: measured on the device from the same screenshot, white text over the sampled backdrop
+ * came out at **2.87:1**, and a muted line at 2.91:1 — against a 4.5:1 floor. No tint adjustment
+ * repairs that without making the pane solid anyway, so the pane keeps its rim, its blur and its
+ * refraction, and the words move onto [AoyuonSemantic.surface].
+ *
+ * Measured pairs for what this produces: dark 16.23:1 (muted 10.57:1), light 18.28:1 (muted 5.98:1).
+ */
+@Composable
+fun GlassContentPlate(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(AoyuonDimens.Radius.md),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scheme = LocalAoyuonSemantic.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(scheme.surface)
+            .padding(AoyuonDimens.Spacing.md),
+        content = content,
+    )
 }

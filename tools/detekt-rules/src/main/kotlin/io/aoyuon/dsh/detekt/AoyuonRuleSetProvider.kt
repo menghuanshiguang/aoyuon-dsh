@@ -17,7 +17,6 @@ class AoyuonRuleSetProvider : RuleSetProvider {
         ruleSetId,
         listOf(
             AoyuonLiteralDp(config),
-            AoyuonDimensValues(config),
             AoyuonDimensNamespace(config),
         ),
     )

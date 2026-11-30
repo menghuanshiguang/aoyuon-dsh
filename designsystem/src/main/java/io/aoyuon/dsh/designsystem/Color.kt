@@ -24,6 +24,13 @@ data class AoyuonSemantic(
     val glassFallbackFill: Color,
     val onGlass: Color,
     val onGlassMuted: Color,
+    /**
+     * Text on an opaque [surface] plate. `docs/05 §二` puts glass on containers only, so content gets
+     * a plate, and a plate needs its own pair: measured on the device, white on the sampled backdrop
+     * came out at 2.87:1, which no tint can repair without turning the pane solid anyway.
+     */
+    val onSurface: Color,
+    val onSurfaceMuted: Color,
     val accent: Color,
     val danger: Color,
     val shadow: Color,
@@ -37,6 +44,8 @@ val AoyuonLightSemantic = AoyuonSemantic(
     glassFallbackFill = Color(0xE6EEF1F7),
     onGlass = Color(0xFF10151F),
     onGlassMuted = Color(0x99101520),
+    onSurface = Color(0xFF10151F),
+    onSurfaceMuted = Color(0xFF5B6472),
     accent = Color(0xFF3B82F6),
     danger = Color(0xFFDC2626),
     shadow = Color(0x33000000),
@@ -50,6 +59,8 @@ val AoyuonDarkSemantic = AoyuonSemantic(
     glassFallbackFill = Color(0xE61B2030),
     onGlass = Color(0xFFF5F7FA),
     onGlassMuted = Color(0xB3FFFFFF),
+    onSurface = Color(0xFFF5F7FA),
+    onSurfaceMuted = Color(0xFFC3CAD6),
     accent = Color(0xFF60A5FA),
     danger = Color(0xFFF87171),
     shadow = Color(0x66000000),

@@ -6,8 +6,11 @@ import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import io.aoyuon.dsh.designsystem.AoyuonTheme
+import io.aoyuon.dsh.designsystem.GlassQuality
+import io.aoyuon.dsh.designsystem.LocalGlassQuality
 import io.aoyuon.dsh.domain.EngineSessionCatalog
 import io.aoyuon.dsh.domain.LocalEngineAccess
 import io.aoyuon.dsh.domain.SessionCatalog
@@ -22,15 +25,46 @@ import io.aoyuon.dsh.domain.SessionSummary
 class SessionActivity : ComponentActivity() {
     private val rows = mutableStateOf<List<SessionSummary>>(emptyList())
     private val status = mutableStateOf("正在读取本机引擎")
+    private val scenario = mutableStateOf("")
+    private val degraded = mutableStateOf(false)
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent?.getStringExtra(PerfScenario.EXTRA)?.let { scenario.value = it }
+        degraded.value =
+            intent?.getBooleanExtra(EXTRA_GLASS_DEGRADED, false) == true ||
+                intent?.getStringExtra(EXTRA_GLASS) == GLASS_DEGRADED
+        // The quality tier has to be readable off the device afterwards: two screenshots that differ
+        // only by this flag are the whole point of the before/after pair, and a log line is what
+        // says which one is which once the files are copied around.
+        Log.i(TAG, "GLASS mode=${if (degraded.value) GLASS_DEGRADED else "full"}")
         load()
-        setContent { AoyuonTheme { SessionScreen(sessions = rows.value, status = status.value) } }
+        setContent {
+            AoyuonTheme {
+                CompositionLocalProvider(
+                    LocalGlassQuality provides
+                        if (degraded.value) GlassQuality.Degraded else GlassQuality.Full,
+                ) {
+                    SessionScreen(
+                        sessions = rows.value,
+                        status = status.value,
+                        scenario = scenario.value,
+                    )
+                }
+            }
+        }
     }
 
     private fun load() {
+        if (scenario.value == PerfScenario.V1) {
+            // The fixture is not the engine's answer, and the page says so: 60 rows of generated
+            // text exist to give the scroller something to scroll and gfxinfo something to measure.
+            rows.value = PerfScenario.rows()
+            status.value = "perf-scroll-v1 场景 · ${rows.value.size} 条 fixture"
+            Log.i(TAG, "PERF_FIXTURE rows=${rows.value.size}")
+            return
+        }
         val connection = LocalEngineAccess.current()
         if (connection == null) {
             rows.value = DemoCatalog.recent()
