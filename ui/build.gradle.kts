@@ -18,7 +18,7 @@ android {
 // The session page reads :domain only. :protocol stays behind it, so the UI cannot touch the wire.
 dependencies {
     implementation(project(":domain"))
-    implementation(project(":designsystem"))
+    api(project(":designsystem"))
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.foundation:foundation")

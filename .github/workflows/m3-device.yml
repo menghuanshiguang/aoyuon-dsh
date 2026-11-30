@@ -87,9 +87,12 @@ jobs:
         shell: bash
         run: python3 -m unittest discover -s tools/device -p 'test_*.py' -v 2>&1 | tee device-gate-tests.log
 
-      - name: Build the debug APK
+      - name: Build the debug APK and run the JVM unit tests
         shell: bash
+        # pipefail keeps gradle's exit code through tee: the log is worth publishing, but a failed
+        # build must still fail the step (and with it the job).
         run: |
+          set -o pipefail
           npm install --global --no-audit --no-fund pnpm@11.28.5
           bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
@@ -98,8 +101,37 @@ jobs:
           # The phone is arm64; the emulator jobs on this repository build x86_64 and pass nothing,
           # so this property is what keeps one build from carrying both ABIs (241 MB -> about half).
           bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain \
-            -PaoyuonAbi=arm64-v8a :engine-local:assembleDebug
+            -PaoyuonAbi=arm64-v8a \
+            :engine-local:assembleDebug \
+            :designsystem:testDebugUnitTest \
+            :ui:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
+
+      # Job logs on a public repository are not readable by anonymous readers (403 for the log
+      # endpoint), so a red build would otherwise be a screenshot someone has to relay. The log goes
+      # to its own branch, so it never fights the device job over evidence/m3-device.
+      - name: Publish the gradle log when the build is red
+        if: failure()
+        shell: bash
+        env:
+          GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          file="${RUNNER_TEMP}/gradle.log"
+          if [ ! -f "$file" ]; then echo "no gradle log was produced"; exit 0; fi
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          git fetch -q origin evidence/ci-logs || true
+          git checkout -q -B collect refs/remotes/origin/evidence/ci-logs || git checkout -q -B collect
+          mkdir -p ci-logs
+          cp "$file" "ci-logs/gradle-${{ github.run_id }}.log"
+          git add -f ci-logs
+          git -c user.name=aoyuon-ci -c user.email=ci@aoyuon.local commit -q -m "ci: gradle log for run ${{ github.run_id }}" || true
+          if git push origin HEAD:refs/heads/evidence/ci-logs; then
+            echo "published ci-logs/gradle-${{ github.run_id }}.log"
+          else
+            echo "::warning::could not publish the gradle log"
+          fi
+          git config --local --unset-all http.https://github.com/.extraheader || true
 
       - uses: actions/upload-artifact@v4
         with:
