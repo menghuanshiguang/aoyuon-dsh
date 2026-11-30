@@ -105,6 +105,21 @@ class SessionActivity : ComponentActivity() {
     private companion object {
         const val TAG = "AoyuonUi"
         const val TRACE_TAG = "AoyuonUiDomain"
+
+        /**
+         * The degradation switch, taken from the intent rather than a build variant: the before and
+         * after pair has to come from one installed APK, otherwise the two numbers are not the same
+         * build and the comparison means nothing.
+         *
+         * ```
+         * adb shell am start -n … --ez aoyuon.glass.degraded true
+         * adb shell am start -n … --es aoyuon.glass degraded
+         * ```
+         */
+        const val EXTRA_GLASS = "aoyuon.glass"
+        const val EXTRA_GLASS_DEGRADED = "aoyuon.glass.degraded"
+        const val GLASS_DEGRADED = "degraded"
+
         val SAFE_DETAIL = Regex("[A-Za-z0-9 _/-]{1,120}")
     }
 }
