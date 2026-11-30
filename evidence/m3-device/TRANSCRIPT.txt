@@ -1,0 +1,91 @@
+########## perf-full
+PERF_TRACE file=evidence/m3-device/perf_full.pftrace bytes=636768 sha256=5646cd8238d597c5a34714e2b4ace1699c0e77450d938e7739e368493556845c
+PERF_REFRESH hz=120 period_ms=8.333 source=dumpsys-display
+PERF_EVENT kind=1 count=1289
+PERF_EVENT kind=2 count=1292
+PERF_EVENT kind=3 count=1522
+PERF_EVENT kind=4 count=1522
+PERF_EVENT kind=5 count=5625
+PERF_LAYER matches=5
+PERF_LAYER_NAME frames=1254 name=TX - io.aoyuon.dsh.engine/io.aoyuon.dsh.ui.SessionActivity#2821
+PERF_LAYER_NAME frames=17 name=TX - Surface(name=eb90870 io.aoyuon.dsh.engine/io.aoyuon.dsh.ui.SessionActivity)/@0xf695e9c - animation-leash of starting_reveal#2827
+PERF_LAYER_NAME frames=17 name=TX - Surface(name=8714f4e Splash Screen io.aoyuon.dsh.engine)/@0xf21d0cf - animation-leash of window_animation#2831
+PERF_LAYER_NAME frames=2 name=TX - io.aoyuon.dsh.engine/io.aoyuon.dsh.ui.SessionActivity#2816
+PERF_LAYER_NAME frames=1 name=TX - Splash Screen io.aoyuon.dsh.engine#2822
+PERF_PRESENT type=UNSPECIFIED frames=1
+PERF_PRESENT type=ON_TIME frames=335
+PERF_PRESENT type=LATE frames=1161
+PERF_PRESENT type=DROPPED frames=8
+PERF_DISPLAY_FRAMES n=1290 intervals=1289
+PERF_DISPLAY_P50 ms=8.30
+PERF_DISPLAY_P95 ms=16.66
+PERF_DISPLAY_MIN ms=2.52
+PERF_DISPLAY_MAX ms=1517.11
+PERF_DISPLAY_DROPPED frames=309 of=1289 pct=24.0 over_ms=12.50
+PERF_APP_FRAMES n=1291 intervals=1290
+PERF_APP_P50 ms=8.31
+PERF_APP_P95 ms=16.71
+PERF_APP_MIN ms=0.03
+PERF_APP_MAX ms=4037.16
+PERF_APP_DROPPED frames=280 of=1290 pct=21.7 over_ms=12.50
+PERF_INSTRUMENT frames=1292 verdict=LIVE
+exit=0
+########## perf-degraded
+PERF_TRACE file=evidence/m3-device/perf_degraded.pftrace bytes=320793 sha256=5da80c0f46a6716346e42ac19e45d4b4bb8a6f56852b2d660e0377255bd325a3
+PERF_REFRESH hz=120 period_ms=8.333 source=dumpsys-display
+PERF_EVENT kind=1 count=655
+PERF_EVENT kind=2 count=656
+PERF_EVENT kind=3 count=757
+PERF_EVENT kind=4 count=759
+PERF_EVENT kind=5 count=2827
+PERF_LAYER matches=4
+PERF_LAYER_NAME frames=580 name=TX - io.aoyuon.dsh.engine/io.aoyuon.dsh.ui.SessionActivity#3009
+PERF_LAYER_NAME frames=21 name=TX - Surface(name=26a63af io.aoyuon.dsh.engine/io.aoyuon.dsh.ui.SessionActivity)/@0xa03658f - animation-leash of starting_reveal#3012
+PERF_LAYER_NAME frames=10 name=TX - Surface(name=d3b699 Splash Screen io.aoyuon.dsh.engine)/@0x151d149 - animation-leash of window_animation#3014
+PERF_LAYER_NAME frames=1 name=TX - Splash Screen io.aoyuon.dsh.engine#3003
+PERF_PRESENT type=UNSPECIFIED frames=2
+PERF_PRESENT type=ON_TIME frames=174
+PERF_PRESENT type=LATE frames=562
+PERF_DISPLAY_FRAMES n=656 intervals=655
+PERF_DISPLAY_P50 ms=16.58
+PERF_DISPLAY_P95 ms=16.74
+PERF_DISPLAY_MIN ms=8.15
+PERF_DISPLAY_MAX ms=6027.98
+PERF_DISPLAY_DROPPED frames=624 of=655 pct=95.3 over_ms=12.50
+PERF_APP_FRAMES n=612 intervals=611
+PERF_APP_P50 ms=16.56
+PERF_APP_P95 ms=16.93
+PERF_APP_MIN ms=0.01
+PERF_APP_MAX ms=296.71
+PERF_APP_DROPPED frames=580 of=611 pct=94.9 over_ms=12.50
+PERF_INSTRUMENT frames=656 verdict=LIVE
+exit=0
+
+########## contrast (normal page)
+-- bar-title box=140,205,140,92
+CONTRAST box=140,205,140,92 bg=#FFFFFF fg=#10151F ratio=18.28 min=4.50 pixels=12880 verdict=pass
+   exit=0
+-- bar-subtitle box=140,311,709,59
+CONTRAST box=140,311,709,59 bg=#FFFFFF fg=#5B6472 ratio=5.98 min=4.50 pixels=41831 verdict=pass
+   exit=0
+-- row1-title box=168,588,326,78
+CONTRAST box=168,588,326,78 bg=#FFFFFF fg=#10151F ratio=18.28 min=4.50 pixels=25428 verdict=pass
+   exit=0
+-- row1-detail box=168,680,880,118
+CONTRAST box=168,680,880,118 bg=#FFFFFF fg=#5B6472 ratio=5.98 min=4.50 pixels=103840 verdict=pass
+   exit=0
+-- row2-title box=168,1008,215,78
+CONTRAST box=168,1008,215,78 bg=#FFFFFF fg=#10151F ratio=18.28 min=4.50 pixels=16770 verdict=pass
+   exit=0
+-- row2-detail box=168,1100,450,59
+CONTRAST box=168,1100,450,59 bg=#FFFFFF fg=#5B6472 ratio=5.98 min=4.50 pixels=26550 verdict=pass
+   exit=0
+-- footer-title box=140,2153,407,64
+CONTRAST box=140,2153,407,64 bg=#FFFFFF fg=#10151F ratio=18.28 min=4.50 pixels=26048 verdict=pass
+   exit=0
+-- footer-sub box=140,2231,709,59
+CONTRAST box=140,2231,709,59 bg=#FFFFFF fg=#5B6472 ratio=5.98 min=4.50 pixels=41831 verdict=pass
+   exit=0
+-- button-refresh box=224,2384,98,64
+CONTRAST box=224,2384,98,64 bg=#0E131C fg=#6B52E5 ratio=3.51 min=4.50 pixels=6272 verdict=fail
+   exit=1
