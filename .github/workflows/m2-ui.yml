@@ -57,9 +57,10 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' > gate.log 2>&1
+          # 429 from the package servers is a source-side limit, not a build result: retry once, visibly.
+          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' > gate.log 2>&1
           sdkmanager_code=$?
-          gradle --no-daemon --no-build-cache --console=plain \
+          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain \
             :domain:test :designsystem:assembleDebug :ui:assembleDebug :ui:lintDebug :ui:testDebugUnitTest \
             >> gate.log 2>&1
           gradle_code=$?
@@ -70,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          gradle --no-daemon --console=plain \
+          bash tools/retry-on-429.sh gradle --no-daemon --console=plain \
             --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate > gate.log 2>&1
           code=$?
           echo "dependency-gate exit=$code" >> gate.log
@@ -83,7 +84,7 @@ jobs:
         run: |
           set -uo pipefail
           gate() {
-            gradle --no-daemon --console=plain \
+            bash tools/retry-on-429.sh gradle --no-daemon --console=plain \
               --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate 2>&1
           }
           cp domain/build.gradle.kts /tmp/domain.build.gradle.kts

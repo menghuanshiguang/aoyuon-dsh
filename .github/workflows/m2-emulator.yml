@@ -72,11 +72,11 @@ jobs:
         shell: bash
         run: |
           npm install --global --no-audit --no-fund pnpm@11.28.5
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
           bash tools/prepare-dsh-android-addon.sh
           bash tools/prepare-dsh-engine.sh
-          gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
+          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
           cp engine-local/build/outputs/apk/debug/engine-local-debug.apk "$RUNNER_TEMP/green.apk"
 
       - name: Build the counter-proof APK
@@ -85,7 +85,7 @@ jobs:
           set -euo pipefail
           git add -A
           python3 tools/ui-counter-proof.py inject
-          gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
+          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
           cp engine-local/build/outputs/apk/debug/engine-local-debug.apk "$RUNNER_TEMP/counter.apk"
           python3 tools/ui-counter-proof.py restore
           git diff --exit-code -- ui/src/main/java/io/aoyuon/dsh/ui/SessionActivity.kt
@@ -133,8 +133,10 @@ jobs:
           mkdir -p publish/green publish/counter
           cp -a engine-local/build/ui-evidence/. publish/green/ 2>/dev/null || true
           cp -a engine-local/build/ui-evidence-counter/. publish/counter/ 2>/dev/null || true
-          [ -f publish/green/android-ui.log ] || echo "no green log" > publish/green/android-ui.log
-          [ -f publish/counter/android-ui.log ] || echo "no counter log" > publish/counter/android-ui.log
+          # A failed run must not look like evidence: say what is missing instead of writing a fake log.
+          [ -z "$(ls -A publish/green 2>/dev/null)" ] && echo "green capture missing: the APK build or the emulator step failed before it wrote" > publish/MISSING-green.txt
+          [ -z "$(ls -A publish/counter 2>/dev/null)" ] && echo "counter capture missing: the same" > publish/MISSING-counter.txt
+          echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > publish/run.txt
 
           git checkout -B evidence/m2-ui-emulator
           mkdir -p "evidence/${{ github.run_id }}/green" "evidence/${{ github.run_id }}/counter"
