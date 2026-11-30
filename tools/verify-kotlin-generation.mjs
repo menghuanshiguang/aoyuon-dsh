@@ -35,6 +35,8 @@ console.log(`${firstHash.digest('hex')}  ${first}`);
 console.log(`${secondHash.digest('hex')}  ${second}`);
 
 const registry = await readFile(join(first, kotlin, 'RemoteMethods.kt'), 'utf8');
+assert.ok(registry.includes(`    const val DESCRIPTOR_HASH: String = ${JSON.stringify(snapshot.descriptorHash)}\n`));
+console.log(`generated.DESCRIPTOR_HASH=${snapshot.descriptorHash}`);
 for (const method of map) {
   const file = await readFile(join(first, kotlin, method.file), 'utf8');
   assert.ok(file.includes(`object ${method.identifier} {`), method.method);

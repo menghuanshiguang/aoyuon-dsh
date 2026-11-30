@@ -312,6 +312,8 @@ assert.equal(mapping.length, snapshot.methodCount);
 assert.equal(mapping.filter(method => method.opaqueResult).length, gaps.resultGaps.length);
 files.set('RemoteMethods.kt', `${header}
 object RemoteMethods {
+    const val DESCRIPTOR_HASH: String = ${literal(snapshot.descriptorHash)}
+
     val all: List<RemoteMethod<*>> = listOf(
 ${indent(mapping.map(m => `${m.identifier}.descriptor,`).join('\n'), 8)}
     )
