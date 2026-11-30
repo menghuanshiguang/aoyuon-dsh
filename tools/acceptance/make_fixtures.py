@@ -26,7 +26,7 @@ FIELD = "assistantTextSha256"
 
 
 def rewrite(source_log, rows, out_dir, keep_indices=None, keep_attempt=None, tamper=False, shorten=False):
-    events, deltas, ended_at, turn = digest_core.build_timeline(rows)
+    order, pieces, ended_at, turn = digest_core.build_timeline(rows)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "turn.ndjson").write_text(
         "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n", encoding="utf-8")
@@ -41,11 +41,14 @@ def rewrite(source_log, rows, out_dir, keep_indices=None, keep_attempt=None, tam
         if keep_indices is not None and (draw.get("attemptId") != keep_attempt
                                          or draw.get("index") not in keep_indices):
             continue
-        text = digest_core.text_at(events, draw["atNanos"])
+        text = digest_core.screen_text(order, pieces, draw["attemptId"], draw["index"])
         draw[FIELD] = digest_core.sha256_hex(text)
         draw["assistantCharacters"] = len(text)
         if shorten and kept == 0:
-            draw["assistantCharacters"] -= 1
+            # 造 A-red-4 而不是 A-red-2：取 index-1 那个**真实前缀**的长度，
+            # 长度本身是合法前缀（A-red-2 不响），但与本帧 index 矛盾（A-red-4 响）
+            prev = digest_core.screen_text(order, pieces, draw["attemptId"], max(0, draw["index"] - 1))
+            draw["assistantCharacters"] = len(prev)
         if tamper and kept == 0:
             draw[FIELD] = "0" * 64
         kept += 1
