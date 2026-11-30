@@ -196,6 +196,14 @@ def main():
         print("two_valid_draws_then_extra_post_end_draw: expected=PASS observed=PASS")
 
         # 增量必须与它那一步提交的正文绑死。
+        late = [snapshot(), chunk(0, "Read", 18_000), chunk(1, "ing", 18_500),
+                chunk(2, " the file.", 19_000)] + build()[3:]
+        expect_pass(root, "draw_recorded_one_chunk_late",
+                    joined(stages(), late, [replay_row()]),
+                    log_lines([draw("a1", 0, 20_000, characters=7),
+                               draw("a1", 2, 30_000, characters=17)], text_deltas=3))
+        print("draw_recorded_one_chunk_late: expected=PASS observed=PASS")
+
         expect_pass(root, "streamed_text_matches_committed_message",
                     joined(stages(), build(second=True), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000),
@@ -217,7 +225,7 @@ def main():
         expect_fail(root, "draw_characters_not_matching_delta_length",
                     joined(stages(), build(), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000, characters=10)]),
-                    ["Last draw of an attempt does not match its streamed text length"])
+                    ["is not a real prefix of its streamed text"])
         print("draw_characters_not_matching_delta_length: expected=REJECT observed=REJECT")
 
         expect_fail(root, "foreign_session_draw",
@@ -299,7 +307,7 @@ def main():
                     joined(stages(), build(), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000, characters=7),
                                draw("a1", 1, 30_000, characters=7)]),
-                    ["Assistant text did not grow between draws"])
+                    ["comes from an earlier chunk than its index"])
 
         expect_fail(root, "snapshot-only",
                     joined(stages(), [snapshot()], [replay_row()]),

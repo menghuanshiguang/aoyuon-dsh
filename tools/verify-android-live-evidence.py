@@ -164,14 +164,22 @@ def verify(directory):
     def up_to(attempt, index):
         return sum(len(delta_text[(a, i)]) for a, i in delta_text if a == attempt and i <= index)
 
-    def committed_text(attempt):
-        """The drawn assistant text once this attempt's stream is complete."""
+    def committed_text(attempt, index=None):
+        """Assistant text on screen once this attempt reaches index, or its full stream."""
+        limit = float("inf") if index is None else index
         total = 0
         for earlier in order:
-            total += up_to(earlier, float("inf"))
+            total += up_to(earlier, limit if earlier == attempt else float("inf"))
             if earlier == attempt:
                 break
         return total
+
+    # Every drawn length must be a real prefix of the stream: the UI may record one chunk late,
+    # but no number that no prefix of the deltas produces is allowed.
+    prefixes = {}
+    for attempt in order:
+        for index in sorted(i for a, i in delta_text if a == attempt):
+            prefixes.setdefault(attempt, {})[committed_text(attempt, index)] = index
 
     reps = [row for row in rows if row["kind"] == "replay"]
     require(len(reps) == 1, "Replay did not clear and rebuild the preview exactly once")
@@ -198,6 +206,9 @@ def verify(directory):
         require(starts[attempt] <= received <= draw["atNanos"], "Delta or draw falls outside its attempt window")
         require(draw["liveDeltas"] >= 1, "Draw reports no live delta")
         require(draw["characters"] >= draw["assistantCharacters"], "Draw reports more prose than it drew")
+        recorded = prefixes.get(attempt, {}).get(draw["assistantCharacters"])
+        require(recorded is not None, "Draw assistantCharacters is not a real prefix of its streamed text")
+        require(recorded >= draw["index"], "Draw assistantCharacters comes from an earlier chunk than its index")
         painted.setdefault(attempt, []).append(draw)
         if draw["atNanos"] >= ended_at:
             # The UI thread may lag the turn/end frame: record it, never let it void a good run.
