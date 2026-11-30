@@ -104,7 +104,7 @@ def verify(directory):
         if draw["sessionId"] != session or draw["turn"] != turn:
             continue
         require(draw["generation"] == replay["generation"], "Draw belongs to a different replay generation")
-        require(draw["appliedAtNanos"] > replay["requestedAtNanos"], "Replay applied before it was requested")
+        require(draw["appliedAtNanos"] >= replay["requestedAtNanos"], "Replay applied before it was requested")
         require(draw["atNanos"] > draw["appliedAtNanos"], "Draw precedes the rebuild it claims to follow")
         attempt = draw["attemptId"]
         require(attempt in starts, "Draw from an attempt that never started")

@@ -122,6 +122,28 @@ def main():
         root = Path(tmp)
         two_draws = [draw(5, 20_000, 20), draw(6, 30_000, 30)]
 
+        # 验收员 2026-11-30 的四条对照用例，名字与语义保持一致。
+        expect_pass(root, "reference_equal_clock",
+                    joined(stages(), [snapshot(), replay_row(),
+                                      chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20, applied=REPLAY_REQUESTED),
+                               draw(6, 30_000, 30, applied=REPLAY_REQUESTED)]))
+        print("reference_equal_clock: expected=PASS observed=PASS")
+
+        expect_pass(root, "separate_backend_request_and_ui_apply_clocks",
+                    joined(stages(), [snapshot(), replay_row(),
+                                      chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20, applied=REPLAY_APPLIED),
+                               draw(6, 30_000, 30, applied=REPLAY_APPLIED)]))
+        print("separate_backend_request_and_ui_apply_clocks: expected=PASS observed=PASS")
+
+        expect_fail(root, "same_chunk_drawn_twice",
+                    joined(stages(), [snapshot(), replay_row(),
+                                      chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(5, 30_000, 30)]),
+                    ["Draws repeat or reorder one chunk"])
+        print("same_chunk_drawn_twice: expected=REJECT observed=REJECT")
+
         expect_pass(root, "pass",
                     joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
                                       chunk(6, " the file.", 19_000)], tail_events()),
@@ -132,7 +154,7 @@ def main():
                     joined(stages(), [snapshot(has_active=False), replay_row(), start("a1", 12_000),
                                       chunk(0, "Reading", 18_000), chunk(1, " the file.", 19_000)], tail_events()),
                     log_lines([draw(0, 20_000, 20), draw(1, 30_000, 30)]))
-        print("pass-no-active-attempt: real start at index 0 accepted")
+        print("pass-no-active-attempt / empty_baseline_then_explicit_start: expected=PASS observed=PASS")
 
         expect_fail(root, "draw-before-replay",
                     joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
@@ -170,12 +192,6 @@ def main():
                                       chunk(5, "Reading", 19_000)], tail_events()),
                     log_lines([draw(5, 20_000, 20)]),
                     ["before the replay cut"])
-
-        expect_fail(root, "same-chunk-twice",
-                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
-                                      chunk(6, " the file.", 19_000)], tail_events()),
-                    log_lines([draw(5, 20_000, 20), draw(5, 30_000, 30)]),
-                    ["Draws repeat or reorder one chunk"])
 
         expect_fail(root, "tool-row-growth-only",
                     joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
