@@ -77,16 +77,36 @@ class LiveConversationReplayTest {
         assertEquals(0, recorder.texts.size)
     }
 
+    @Test
+    fun secondAttemptDoesNotInheritTheFirstOnesText() {
+        val recorder = Recorder()
+        val evidence = TurnEvidence("s1", recorder)
+        evidence.openSnapshot(packet(), snapshot(baselineText = "", nextIndex = 0))
+        evidence.accept(packet(), frame("chunk", index = 0, text = "Reading."))
+        evidence.accept(packet(), startFrame("a2"))
+        evidence.accept(packet(), frame("chunk", index = 0, text = "The line is there.", attemptId = "a2"))
+
+        val texts = recorder.entries.filterIsInstance<DisplayEntry.AssistantText>()
+        assertEquals("Reading.", texts.last { it.id == "a1" }.text)
+        assertEquals("The line is there.", texts.last { it.id == "a2" }.text)
+    }
+
     private fun packet() = MuxPacket("{}", System.nanoTime())
+
+    private fun startFrame(attemptId: String, turn: Int = 1): JsonObject =
+        Json.parseToJsonElement(
+            """{"type":"assistant-stream","frame":{"type":"start","attemptId":"$attemptId",
+               "revision":1,"startedAfterSeq":1,"turn":$turn,"step":2}}""",
+        ) as JsonObject
 
     private fun event(seq: Int, type: String, data: String): JsonObject =
         Json.parseToJsonElement(
             """{"type":"event","event":{"type":"$type","seq":$seq,"time":${seq}000,"data":$data}}""",
         ) as JsonObject
 
-    private fun frame(kind: String, index: Int, text: String): JsonObject =
+    private fun frame(kind: String, index: Int, text: String, attemptId: String = "a1"): JsonObject =
         Json.parseToJsonElement(
-            """{"type":"assistant-stream","frame":{"type":"$kind","attemptId":"a1","revision":1,
+            """{"type":"assistant-stream","frame":{"type":"$kind","attemptId":"$attemptId","revision":1,
                "index":$index,"time":1,"chunk":{"type":"text-delta","index":$index,"text":"$text"}}}""",
         ) as JsonObject
 

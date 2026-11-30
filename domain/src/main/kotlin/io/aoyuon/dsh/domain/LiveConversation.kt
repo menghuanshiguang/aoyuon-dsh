@@ -267,6 +267,9 @@ internal class TurnEvidence(private val session: String, private val observer: L
         when (frame.string("type")) {
             "start" -> {
                 if (frame.int("turn") != active) return
+                // Each attempt streams its own assistant prose. A tool call ends step 1 and starts
+                // step 2 as a new attempt, so inheriting the old text would show it twice.
+                if (liveAttempt != id) liveText.setLength(0)
                 attempts += id
                 liveAttempt = id
                 baselineIndex.putIfAbsent(id, 0)
