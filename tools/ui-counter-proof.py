@@ -55,7 +55,9 @@ def inject():
         raise SystemExit(f"ui-counter-proof: expected one anchor line, found {seen}")
     ACTIVITY.write_text(source.replace(ANCHOR, REPLACEMENT))
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-    FIXTURE.write_text(FIXTURE_SOURCE.format(identifier=FAKE_ID, contract=descriptor_hash()))
+    # str.format cannot render a Kotlin template: every brace would read as a field. Replace instead.
+    rendered = FIXTURE_SOURCE.replace("{identifier}", FAKE_ID).replace("{contract}", descriptor_hash())
+    FIXTURE.write_text(rendered)
     print(f"ui-counter-proof: injected {FIXTURE} with id {FAKE_ID}")
 
 
