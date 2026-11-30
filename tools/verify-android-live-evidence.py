@@ -34,6 +34,20 @@ def item_events(item):
     return []
 
 
+def replayed_text(stream):
+    """The assistant prefix a reconnect snapshot already carried for its active attempt."""
+    text = []
+    for record in stream or []:
+        value = record if isinstance(record, dict) else {}
+        if value.get("type") == "chunk":
+            chunk = value.get("chunk") or {}
+            if chunk.get("type") == "text-delta":
+                text.append(chunk.get("text") or "")
+        elif value.get("type") == "text-chunks":
+            text.extend(value.get("texts") or [])
+    return "".join(text)
+
+
 def verify(directory):
     rows = [json.loads(line) for line in (directory / "turn.ndjson").read_text().splitlines() if line]
     stages = [row for row in rows if row["kind"] == "stage"]
@@ -42,8 +56,8 @@ def verify(directory):
     tagged = [row["sessionId"] for row in rows if row.get("sessionId")]
     require(all(value == session for value in tagged), "Multiple sessions in one trace")
 
-    # First pass: the trace's single turn, so the snapshot's activeAttempt turn can be checked
-    # against it before any baseline is accepted.
+    # First pass: the trace's single turn, so the snapshot's activeAttempt can be checked against
+    # it before any baseline or replayed prefix is accepted.
     turn = None
     for _, _, item in wire_items(rows):
         for event in item_events(item):
@@ -56,7 +70,16 @@ def verify(directory):
     starts = {}
     durable = []
     deltas = {}
+    delta_text = {}
+    prefix = {}
+    attempt_by_step = {}
+    order = []
     stream_ids = set()
+
+    def remember(attempt):
+        if attempt not in order:
+            order.append(attempt)
+
     for row, stream_id, item in wire_items(rows):
         stream_ids.add(stream_id)
         opening = None
@@ -69,6 +92,10 @@ def verify(directory):
             if assistant["type"] == "start":
                 require(assistant["turn"] == turn, "Assistant attempt belongs to a different turn")
                 starts[attempt] = row["atNanos"]
+                remember(attempt)
+                step = assistant.get("step")
+                if step is not None:
+                    attempt_by_step.setdefault(step, attempt)
             if assistant["type"] == "chunk" and assistant["chunk"]["type"] == "text-delta":
                 key = (attempt, assistant["index"])
                 require(attempt in starts, "Text delta from an attempt that never started")
@@ -76,11 +103,17 @@ def verify(directory):
                 require(assistant["index"] >= baseline.get(attempt, 0), "A live delta lies before the replay cut")
                 require(bool(assistant["chunk"]["text"]), "Empty text delta")
                 deltas[key] = row["atNanos"]
+                delta_text[key] = assistant["chunk"]["text"]
             continue
         if opening is not None and opening.get("turn") is not None and opening["turn"] == turn:
             # Not a received start: the snapshot receipt is only a conservative lower bound.
             starts.setdefault(opening["attemptId"], row["atNanos"])
             baseline[opening["attemptId"]] = opening["nextIndex"]
+            prefix[opening["attemptId"]] = replayed_text(opening.get("stream"))
+            remember(opening["attemptId"])
+            step = opening.get("step")
+            if step is not None:
+                attempt_by_step.setdefault(step, opening["attemptId"])
         for event in item_events(item):
             if event["type"] in {"turn/start", "assistant/message", "tool/call", "tool/result", "turn/end"}:
                 require(event["data"]["turn"] == turn, "Durable event belongs to a different turn")
@@ -108,6 +141,36 @@ def verify(directory):
             if found:
                 marker = found.group()
     require(marker is not None and len(deltas) >= 2, "Missing actual file read or distinct live model deltas")
+
+    # The streamed deltas must be exactly the text of the message that step committed: two field
+    # observations that were never tied together before, so "two small deltas plus any other final
+    # message" used to pass. A reconnected attempt already replayed a prefix from the snapshot.
+    def streamed(attempt):
+        return "".join(delta_text[(attempt, index)] for index in sorted(i for a, i in delta_text if a == attempt))
+
+    for event, _ in durable:
+        if event["type"] != "assistant/message":
+            continue
+        attempt = attempt_by_step.get(event["data"].get("step"))
+        if attempt is None:
+            continue
+        text = "".join(block.get("text", "") for block in event["data"]["message"]["content"])
+        seen = prefix.get(attempt, "") + streamed(attempt)
+        require(text[:len(seen)] == seen, "Committed message does not start with its streamed text")
+        require(text == seen, "Committed message contains text that never streamed")
+
+    def up_to(attempt, index):
+        return sum(len(delta_text[(a, i)]) for a, i in delta_text if a == attempt and i <= index)
+
+    def on_screen(attempt, index):
+        """What :domain reported as drawn: earlier attempts in full, then this attempt's prefix."""
+        total = len(prefix.get(attempt, "")) + up_to(attempt, index)
+        for earlier in order:
+            if earlier == attempt:
+                break
+            total += len(prefix.get(earlier, "")) + up_to(earlier, float("inf"))
+        return total
+
     reps = [row for row in rows if row["kind"] == "replay"]
     require(len(reps) == 1, "Replay did not clear and rebuild the preview exactly once")
     replay = reps[0]
@@ -119,8 +182,7 @@ def verify(directory):
         if not match:
             continue
         draw = json.loads(match.group(1))
-        if draw["sessionId"] != session or draw["turn"] != turn:
-            continue
+        require(draw["sessionId"] == session and draw["turn"] == turn, "Draw belongs to a different session or turn")
         require(draw["generation"] == replay["generation"], "Draw belongs to a different replay generation")
         require(draw["appliedAtNanos"] >= replay["requestedAtNanos"], "Replay applied before it was requested")
         require(draw["atNanos"] > draw["appliedAtNanos"], "Draw precedes the rebuild it claims to follow")
@@ -131,6 +193,10 @@ def verify(directory):
         require((attempt, draw["index"]) in deltas, "Draw has no matching received live delta")
         received = deltas[(attempt, draw["index"])]
         require(starts[attempt] <= received <= draw["atNanos"], "Delta or draw falls outside its attempt window")
+        require(draw["liveDeltas"] >= 1, "Draw reports no live delta")
+        require(draw["characters"] >= draw["assistantCharacters"], "Draw reports more prose than it drew")
+        require(draw["assistantCharacters"] == on_screen(attempt, draw["index"]),
+                "Draw assistantCharacters does not match the streamed text length")
         if draw["atNanos"] >= ended_at:
             # The UI thread may lag the turn/end frame: record it, never let it void a good run.
             after_end += 1
