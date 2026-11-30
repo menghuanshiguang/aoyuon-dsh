@@ -1,6 +1,7 @@
 package io.aoyuon.dsh.engine;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
@@ -11,10 +12,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import io.aoyuon.dsh.domain.LiveConversationResult;
 import io.aoyuon.dsh.domain.LocalContractMismatch;
+import io.aoyuon.dsh.domain.LocalEngineAccess;
 import io.aoyuon.dsh.domain.LocalEngineClient;
 import io.aoyuon.dsh.domain.LocalEngineConnection;
 import io.aoyuon.dsh.domain.LocalEngineEndpoint;
 import io.aoyuon.dsh.domain.LocalEngineHealth;
+import io.aoyuon.dsh.ui.SessionActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -34,6 +37,7 @@ public final class EngineActivity extends Activity {
     private TextView status;
     private LiveConversationView transcript;
     private ScrollView scroll;
+    private boolean openUi;
 
     private static native int startNode(String entry, String state, String nativeDir, int readyFd,
                                         int modelPort, String modelNonce);
@@ -55,6 +59,11 @@ public final class EngineActivity extends Activity {
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(content);
         if (BuildConfig.DEBUG && getIntent().getBooleanExtra("smoke", false)) launch(true, false, 0, "");
+        // The M2 handoff: boot the engine, then open the :ui session page on the same connection.
+        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("openUi", false)) {
+            openUi = true;
+            launch(false, false, 0, "");
+        }
         if (BuildConfig.DEBUG && getIntent().getBooleanExtra("dsh", false)) {
             int port = getIntent().getIntExtra("modelPort", 0);
             String nonce = getIntent().getStringExtra("modelNonce");
@@ -118,9 +127,11 @@ public final class EngineActivity extends Activity {
             }
             LocalEngineConnection opened = client.connect(endpoint);
             connection = opened;
+            LocalEngineAccess.publish(opened);
             Log.i(CLIENT_TAG, "Matching contract: " + healthEvidence(opened.getHealth()));
             Log.i(CLIENT_TAG, "WebSocket upgrade HTTP " + opened.getWebSocketStatus() + " /api/remote.mux");
             updateStatus("DSH 已连接");
+            if (openUi) runOnUiThread(this::showSessionList);
             if (live) runLive(opened);
         } catch (LocalContractMismatch error) {
             Log.e(CLIENT_TAG, "Local handshake failed: contract mismatch " + healthEvidence(error.getHealth()));
@@ -129,6 +140,17 @@ public final class EngineActivity extends Activity {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
             Log.e(CLIENT_TAG, "Local handshake failed: " + error.getClass().getSimpleName());
             updateStatus("DSH 握手失败，详见 logcat");
+        }
+    }
+
+    /** Open the :ui page on the connection this process already owns; :ui reads it through :domain. */
+    private void showSessionList() {
+        final Intent page = new Intent(this, SessionActivity.class);
+        try {
+            startActivity(page);
+            Log.i(TAG, "Opened the :ui session page on the local engine connection");
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Could not open the :ui session page", error);
         }
     }
 

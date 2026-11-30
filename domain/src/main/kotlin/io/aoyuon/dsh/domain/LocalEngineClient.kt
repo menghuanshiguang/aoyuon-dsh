@@ -1,7 +1,10 @@
 package io.aoyuon.dsh.domain
 
+import io.aoyuon.dsh.protocol.ConnectionWire.requestArgs
 import io.aoyuon.dsh.protocol.EngineHealth
 import io.aoyuon.dsh.protocol.RemoteMethods
+import io.aoyuon.dsh.protocol.SessionCreateContract
+import io.aoyuon.dsh.protocol.SessionListContract
 import java.io.Closeable
 import java.io.IOException
 import java.net.Proxy
@@ -10,6 +13,9 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,6 +52,39 @@ class LocalEngineConnection internal constructor(
     fun runLiveConversation(observer: LiveConversationObserver): LiveConversationResult {
         check(started.compareAndSet(false, true)) { "A live conversation was already started" }
         return LiveConversation(transport, observer).run()
+    }
+
+    /** Create one Session on the engine. No model turn happens; the id is the engine's own. */
+    @Throws(IOException::class)
+    fun createSession(): String = transport.call(
+        SessionCreateContract.descriptor,
+        requestArgs(Json.encodeToJsonElement(
+            SessionCreateContract.RequestValue.Serializer,
+            SessionCreateContract.RequestValue(),
+        )),
+    ).sessionId
+
+    /**
+     * The engine's own session rows. The descriptor publishes no result schema, so the value stays
+     * raw here and only :domain decides how to read it.
+     */
+    @Throws(IOException::class)
+    fun listSessions(): JsonElement {
+        val request = Json.encodeToJsonElement(
+            SessionListContract.RequestValue.Serializer,
+            SessionListContract.RequestValue(),
+        )
+        return try {
+            transport.call(SessionListContract.descriptor, requestArgs(request))
+        } catch (rejected: IOException) {
+            // The descriptor names this argument `_request`, while the envelope usually carries the
+            // single object payload as `request`. Try the literal name before giving up.
+            try {
+                transport.call(SessionListContract.descriptor, buildJsonObject { put("_request", request) })
+            } catch (literal: IOException) {
+                throw rejected
+            }
+        }
     }
 
     override fun close() = transport.close()

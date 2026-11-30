@@ -6,7 +6,10 @@ package io.aoyuon.dsh.domain
  */
 data class SessionSummary(val id: String, val title: String, val detail: String)
 
-/** Where the session page gets its rows; the engine-backed implementation lands in stage 2. */
+/** Where the session page gets its rows: the local engine today, another deployment later. */
 interface SessionCatalog {
-    fun recent(): List<SessionSummary>
+    /** Load the rows plus the values the page reports about where they came from. */
+    fun load(): SessionCatalogReport
+
+    fun recent(): List<SessionSummary> = load().rows
 }

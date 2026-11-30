@@ -2,7 +2,7 @@ name: M2 UI skeleton
 
 on:
   push:
-    branches: [ui-shell]
+    branches: [ui-shell, m2-ui-emulator]
     paths:
       - 'ui/**'
       - 'designsystem/**'
@@ -20,11 +20,17 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: m2-ui-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  GIT_AUTHOR_NAME: aoyuon-ci
+  GIT_AUTHOR_EMAIL: ci@aoyuon.local
+  GIT_COMMITTER_NAME: aoyuon-ci
+  GIT_COMMITTER_EMAIL: ci@aoyuon.local
 
 jobs:
   skeleton:
@@ -50,14 +56,26 @@ jobs:
       - name: Assemble, lint and test the skeleton
         shell: bash
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          set -uo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' > gate.log 2>&1
+          sdkmanager_code=$?
           gradle --no-daemon --no-build-cache --console=plain \
-            :designsystem:assembleDebug :ui:assembleDebug :ui:lintDebug :ui:testDebugUnitTest
+            :domain:test :designsystem:assembleDebug :ui:assembleDebug :ui:lintDebug :ui:testDebugUnitTest \
+            >> gate.log 2>&1
+          gradle_code=$?
+          echo "sdkmanager exit=$sdkmanager_code gradle exit=$gradle_code" >> gate.log
+          cat gate.log | tee -a line-b-gate.txt
+          exit "$gradle_code"
       - name: "Dependency gate: :ui must not see :protocol"
         shell: bash
         run: |
+          set -uo pipefail
           gradle --no-daemon --console=plain \
-            --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate
+            --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate > gate.log 2>&1
+          code=$?
+          echo "dependency-gate exit=$code" >> gate.log
+          cat gate.log | tee -a line-b-gate.txt
+          exit "$code"
       # 督查's rebuttal, run where Gradle exists: the gate must go red when :domain
       # exposes :protocol with `api`, and green again once it is `implementation`.
       - name: Dependency gate counter-proof
@@ -72,8 +90,13 @@ jobs:
           restore() { cp /tmp/domain.build.gradle.kts domain/build.gradle.kts; }
           trap restore EXIT
 
-          if ! gate; then echo 'GATE_WRONG: red on a correct design'; exit 1; fi
-          echo 'GATE_GREEN_BASELINE'
+          if ! gate > gate-baseline.log 2>&1; then
+            echo 'GATE_WRONG: red on a correct design'
+            cat gate-baseline.log >> line-b-gate.txt
+            exit 1
+          fi
+          grep -E 'UI_PROTOCOL_(CLEAN|RUNTIME)' gate-baseline.log >> line-b-gate.txt
+          echo 'GATE_GREEN_BASELINE' | tee -a line-b-gate.txt
 
           sed -i 's/^plugins {/plugins {\n    `java-library`/' domain/build.gradle.kts
           sed -i 's/implementation(project(":protocol"))/api(project(":protocol"))/' domain/build.gradle.kts
@@ -93,8 +116,32 @@ jobs:
             printf '%s\n' "$output"
             exit 1
           fi
-          echo 'GATE_RED_WITH_API'
+          printf '%s\n' "$output" | grep 'UI_PROTOCOL_LEAK config=' >> line-b-gate.txt
+          echo "dependency-gate-with-api exit=$red" >> line-b-gate.txt
+          echo 'GATE_RED_WITH_API' | tee -a line-b-gate.txt
 
           restore
           if ! gate; then echo 'GATE_WRONG: not green after restore'; exit 1; fi
-          echo 'GATE_GREEN_RESTORED'
+          echo 'GATE_GREEN_RESTORED' | tee -a line-b-gate.txt
+
+      - name: Publish the gate transcript to evidence/line-b-gate
+        if: always()
+        shell: bash
+        env:
+          GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          [ -f line-b-gate.txt ] || echo "no transcript produced" > line-b-gate.txt
+          git checkout -B evidence/line-b-gate
+          mkdir -p evidence
+          cp line-b-gate.txt "evidence/${{ github.run_id }}-line-b-gate.txt"
+          git add -f "evidence/${{ github.run_id }}-line-b-gate.txt"
+          git commit -m "evidence: line B gate for run ${{ github.run_id }}" || true
+          # token 只经 extraheader 走一次，不进 remote URL、不留在 config 里
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          if git push --force origin HEAD:refs/heads/evidence/line-b-gate; then
+            echo "published evidence/line-b-gate"
+          else
+            echo "::warning::could not publish evidence/line-b-gate (contents: write 被仓库策略限制)"
+          fi
+          git config --local --unset-all http.https://github.com/.extraheader || true
