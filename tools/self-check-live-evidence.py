@@ -20,7 +20,7 @@ REPLAY_REQUESTED = 10_000
 REPLAY_APPLIED = 15_000
 GENERATION = 1
 A1 = [(0, "Reading"), (1, " the file.")]
-A2 = [(0, " Done.")]
+A2 = [(0, " Do"), (1, "ne.")]
 TURN_ENDED = 70_000
 
 
@@ -99,7 +99,8 @@ def build(active=True, second=False, step1=None, step2=None, start_at=12_000):
         "role": "tool", "toolCallId": "c1", "content": [{"type": "text", "text": MARKER}]}}, 50_000))
     if second:
         rows.append(start("a2", 52_000, step=2))
-        rows.append(chunk(0, " Done.", 55_000, attempt="a2"))
+        rows.append(chunk(0, " Do", 55_000, attempt="a2"))
+        rows.append(chunk(1, "ne.", 55_500, attempt="a2"))
     rows.append(event(4, "assistant/message", message(1, step1 if step1 is not None else joined_text(A1)), 60_000))
     if second:
         rows.append(event(5, "assistant/message", message(2, step2 if step2 is not None else joined_text(A2)), 61_000))
@@ -208,7 +209,7 @@ def main():
         expect_pass(root, "two_valid_draws_then_real_tool_then_extra_draw",
                     joined(stages(), build(second=True), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000),
-                               draw("a2", 0, 56_000)], text_deltas=3))
+                               draw("a2", 0, 56_000), draw("a2", 1, 57_000)], text_deltas=4))
         print("two_valid_draws_then_real_tool_then_extra_draw: expected=PASS observed=PASS")
 
         expect_pass(root, "two_valid_draws_then_extra_post_end_draw",
@@ -217,29 +218,29 @@ def main():
         print("two_valid_draws_then_extra_post_end_draw: expected=PASS observed=PASS")
 
         # 增量必须与它那一步提交的正文绑死。
-        letters = list("abcdefghijkl")
+        letters = list("abcdefghijklmnopqrst")
         alone = "".join(letters)
         stream = ([snapshot()] + [chunk(at, letter, 18_000 + at) for at, letter in enumerate(letters)]
                   + build(step1=alone)[3:])
         late_draws = [draw("a1", at, 20_000 + at, characters=at + 2, digest=sha(alone[:at + 2]))
                       for at in range(9)]
-        late_draws.append(draw("a1", 11, 20_100, characters=12, digest=sha(alone)))
+        late_draws.append(draw("a1", 19, 20_100, characters=20, digest=sha(alone)))
         expect_pass(root, "draw_recorded_one_chunk_late",
                     joined(stages(), stream, [replay_row()]),
-                    log_lines(late_draws, text_deltas=12))
+                    log_lines(late_draws, text_deltas=20))
         print("draw_recorded_one_chunk_late: expected=PASS observed=PASS")
 
         expect_fail(root, "too_few_draws_for_the_stream",
                     joined(stages(), stream, [replay_row()]),
                     log_lines([draw("a1", 0, 20_000, characters=2, digest=sha(alone[:2])),
-                               draw("a1", 11, 30_000, characters=12, digest=sha(alone))], text_deltas=12),
-                    ["counted draws for 12 deltas (floor 10)"])
+                               draw("a1", 19, 30_000, characters=20, digest=sha(alone))], text_deltas=20),
+                    ["counted draws for 20 deltas"])
         print("too_few_draws_for_the_stream: expected=REJECT observed=REJECT")
 
         expect_pass(root, "streamed_text_matches_committed_message",
                     joined(stages(), build(second=True), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000),
-                               draw("a2", 0, 56_000)], text_deltas=3))
+                               draw("a2", 0, 56_000), draw("a2", 1, 57_000)], text_deltas=4))
         print("streamed_text_matches_committed_message: expected=PASS observed=PASS")
 
         expect_fail(root, "message_with_text_that_never_streamed",
@@ -298,7 +299,7 @@ def main():
 
         expect_fail(root, "one_draw_per_attempt_cannot_be_combined",
                     joined(stages(), build(second=True), [replay_row()]),
-                    log_lines([draw("a1", 0, 20_000), draw("a2", 0, 56_000)], text_deltas=3),
+                    log_lines([draw("a1", 0, 20_000), draw("a2", 0, 56_000)], text_deltas=4),
                     ["Fewer than two counted live draws in one attempt"])
         print("one_draw_per_attempt_cannot_be_combined: expected=REJECT observed=REJECT")
 

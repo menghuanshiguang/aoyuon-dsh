@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import json
+import math
 import re
 import sys
 
@@ -256,10 +257,17 @@ def verify(directory):
                     "Last draw of an attempt does not match its streamed text length")
             qualifying.append(attempt)
     require(qualifying, "Fewer than two counted live draws in one attempt")
-    # A floor is a policy, not a proof: a hashed snapshot says nothing about how dense the
+    # A density floor is a policy, not a proof: a hashed snapshot says nothing about how dense the
     # streaming was, so a handful of frames covering a long stream is refused by count alone.
-    floor = min(10, len(deltas))
-    require(len(counted) >= floor, f"Only {len(counted)} counted draws for {len(deltas)} deltas (floor {floor})")
+    # Per attempt, at least 15% of its deltas must have been painted, and never fewer than two.
+    for attempt in order:
+        total = sum(1 for a, _ in delta_text if a == attempt)
+        if total == 0:
+            continue
+        needed = max(2, math.ceil(total * 0.15))
+        got = len(attempts.get(attempt, []))
+        require(got >= needed, f"Only {got} counted draws for {total} deltas in attempt {attempt} "
+                               f"(floor {needed})")
     require(any(f"COMPLETE sessionId={session} turn={turn} textDeltas={len(deltas)}" in line for line in log),
             "Android completion log does not agree with raw frames")
     print(f"sessionId={session} turn={turn} liveTextDeltas={len(deltas)} "
