@@ -6,8 +6,19 @@ on:
     paths:
       - 'engine-local/**'
       - 'domain/**'
+      - 'protocol/**'
+      - 'protocol.json'
+      - 'contract-gaps.json'
+      - 'tools/generate-kotlin.mjs'
+      - 'tools/contract-gaps.mjs'
+      - 'tools/prepare-node-mobile.sh'
+      - 'tools/prepare-dsh-engine.sh'
+      - 'tools/prepare-dsh-android-addon.sh'
       - 'tools/verify-android-live-evidence.py'
       - 'tools/self-check-live-evidence.py'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle.properties'
       - '.github/workflows/m2-evidence.yml'
   workflow_dispatch:
 
@@ -54,4 +65,4 @@ jobs:
         shell: bash
         run: |
           gradle --no-daemon --no-build-cache --console=plain \
-            :domain:test :engine-local:assembleDebug :engine-local:lintDebug
+            :domain:test :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
