@@ -6,18 +6,24 @@ import androidx.compose.ui.unit.sp
 /**
  * The only place in this app where a length is a number.
  *
- * `docs/14 §3.2` (v1.2) freezes three containers, and the classification is by **namespace, not by
+ * `docs/14 §3.2` (v1.5) freezes three containers, and the classification is by **namespace, not by
  * value** — that is the point, because 12 and 24 legitimately belong to two of them:
  *
  * ```
- * Spacing {4, 8, 12, 16, 24, 32, 48}   only in padding / spacedBy / Arrangement / offset / inset
- * Radius  {12, 18, 24, 28}             only in shape / CornerSize
- * Size    {24, 40, 48, 56}             only in size / width / height / requiredSize / minHeight
+ * Spacing {4, 8, 12, 16, 24, 32, 48}       only in padding / spacedBy / Arrangement / offset / inset
+ * Radius  {12, 18, 24, 28}                 only in shape / CornerSize
+ * Size    {16, 24, 28, 32, 40, 48, 56}     only in size / width / height / requiredSize / minHeight
  * ```
  *
  * Two rules enforce that: `AoyuonDimensValues` compares each container to its set, and
  * `AoyuonDimensNamespace` (D-red-7) fails a token that reaches a call site belonging to another
  * container — `spacedBy(18.dp)` as a radius or `.height(Spacing.md)` as a spacing are both red.
+ *
+ * v1.5 withdrew the `Stroke {1, 2}` bucket and `Size.52`. Both had been opened for a 2 dp selection
+ * bar and a 52 dp session row, and the six device frames showed neither exists: the session row is
+ * 56 and the selected row is a tinted whole row. A 1 dp stroke therefore has no bucket of its own;
+ * it is written as `Hairline`, or, where the stroke has to actually draw, as a fraction of a spacing
+ * token (`SessionScreen` uses `Spacing.xxs / 4`). That is a known gap in v1.5, not a settled answer.
  */
 object AoyuonDimens {
 
@@ -79,18 +85,21 @@ object AoyuonDimens {
     }
 
     /**
-     * Component sizes, `docs/14 §3.2` (v1.3) `{24, 28, 32, 40, 48, 56}`.
+     * Component sizes, `docs/14 §3.2` (v1.5) `{16, 24, 28, 32, 40, 48, 56}`.
      *
      * These stay out of the spacing scale on purpose: a row height is not a gap, and letting it into
      * the seven steps would dilute the guard against an eighth spacing step. Every value here has a
-     * named site — that is the rule 督查 set, and `36` / `44` are absent because they have none
-     * (36 only ever appeared as an estimate, 44 is an iOS touch constant).
+     * named site — that is the rule 督查 set, and `36` / `44` / `46` are absent because they have
+     * none (36 and 46 only ever appeared as range midpoints, 44 is an iOS touch constant).
      *
      * A capsule — a chip, a search field, the input bar — does **not** get a radius token: its shape
      * is `RoundedCornerShape(percent = 50)`, because a hard-coded half height goes wrong the moment
      * the height changes.
      */
     object Size {
+        /** 16 — an inline glyph, smaller than a leading icon: the magnifier inside a search field. */
+        val inlineIcon = 16.dp
+
         /** 24 — the leading glyph slot. */
         val icon = 24.dp
 

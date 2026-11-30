@@ -1,6 +1,5 @@
 package io.aoyuon.dsh.ui
 
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -38,7 +37,17 @@ object RelativeTime {
         val now = Calendar.getInstance(zone).apply { timeInMillis = nowMillis }
         val days = daysBetween(then, now)
         return when {
-            days == 0L -> SimpleDateFormat("HH:mm", Locale.US).format(then.time)
+            // The fields come from `then`, which was built in `zone`. A SimpleDateFormat here reads
+            // the JVM default zone instead: on a UTC runner the Shanghai 14:20 printed as 06:20, and
+            // 00:01 printed as the previous day's 16:01. Judging a day in one zone and printing it
+            // in another is the one bug this file exists to make impossible, so both halves use the
+            // same Calendar.
+            days == 0L -> String.format(
+                Locale.US,
+                "%02d:%02d",
+                then.get(Calendar.HOUR_OF_DAY),
+                then.get(Calendar.MINUTE),
+            )
             days == 1L -> "昨天"
             days in 2L..RELATIVE_DAYS -> "$days 天前"
             then.get(Calendar.YEAR) == now.get(Calendar.YEAR) ->

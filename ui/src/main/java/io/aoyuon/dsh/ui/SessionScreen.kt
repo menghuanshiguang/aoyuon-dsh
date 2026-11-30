@@ -134,7 +134,10 @@ fun SessionScreen(sessions: List<SessionSummary>, status: String = "", modifier:
  */
 @Composable
 private fun SessionRow(title: String, detail: String) {
-    val shape = RoundedCornerShape(AoyuonDimens.Radius.lg)
+    // docs/14 §3.2 v1.5 puts the selected row at Radius.md (18); the wider Radius.lg belongs to
+    // cards. This row is not selection-gated yet — every row is drawn tinted — which is session-page
+    // work, not a token question.
+    val shape = RoundedCornerShape(AoyuonDimens.Radius.md)
     Box(
         Modifier
             .fillMaxWidth()

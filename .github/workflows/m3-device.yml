@@ -87,15 +87,49 @@ jobs:
         shell: bash
         run: python3 -m unittest discover -s tools/device -p 'test_*.py' -v 2>&1 | tee device-gate-tests.log
 
+      - name: Install pnpm and the SDK packages
+        shell: bash
+        # Split out of the build step so the spacing gate can run before the full build. Both go
+        # through retry-on-429: Maven Central throttles the shared runner IPs, and the first thing
+        # any gradle invocation does is resolve the Kotlin plugin.
+        run: |
+          npm install --global --no-audit --no-fund pnpm@11.28.5
+          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+
+      # docs/14 §3.3: the gate proves itself in one transcript — injected literal is red, restored
+      # tree is green, an eighth spacing step inside AoyuonDimens is red, and a gap in a size slot
+      # is red too.
+      #
+      # It runs *before* the full build, and it only touches :designsystem and :ui. When a package
+      # server throttles us, the transcript now ends in SPACING_GATE_ABORTED on the first probe
+      # instead of a build log that contains no SPACING_GATE line at all (run 46428854761: 82 lines,
+      # zero markers, because the gate sat behind a failing build).
+      #
+      # tee, because a job log of a public repository answers 403 to anonymous readers; the file is
+      # published to evidence/ci-logs below, on green runs as well as red ones — the seven exit codes
+      # are the evidence D-red-3 asks for, and a green run was exactly the one nobody could read.
+      - name: Prove the spacing gate
+        shell: bash
+        run: |
+          set -o pipefail
+          # The criteria table is compared against the copy on its own branch, not the copy that
+          # happens to be committed here: this branch's docs/14 was still v1.1 (357 lines) while
+          # m3-criteria was at 431, and a check against a stale table is the very drift D-red-8
+          # exists to stop. A failed fetch leaves an empty file, which the script calls unreadable
+          # and the gate treats as a red — never as a pass.
+          git fetch -q --depth 1 origin m3-criteria
+          git show origin/m3-criteria:docs/14-M3判据.md > "$RUNNER_TEMP/m3-criteria.md"
+          wc -l "$RUNNER_TEMP/m3-criteria.md"
+          export CRITERIA_FILE="$RUNNER_TEMP/m3-criteria.md"
+          bash tools/spacing-gate.sh 2>&1 | tee "$RUNNER_TEMP/spacing-gate.log"
+
       - name: Build the debug APK and run the JVM unit tests
         shell: bash
         # pipefail keeps gradle's exit code through tee: the log is worth publishing, but a failed
         # build must still fail the step (and with it the job).
         run: |
           set -o pipefail
-          npm install --global --no-audit --no-fund pnpm@11.28.5
-          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' \
-            'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
           bash tools/prepare-dsh-android-addon.sh
           bash tools/prepare-dsh-engine.sh
@@ -108,37 +142,55 @@ jobs:
             :ui:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
 
-      # docs/14 §3.3: the gate proves itself in one transcript — injected literal is red, restored
-      # tree is green, and an eighth spacing step inside AoyuonDimens is red too.
-      - name: Prove the spacing gate
-        shell: bash
-        run: bash tools/spacing-gate.sh
-
       # Job logs on a public repository are not readable by anonymous readers (403 for the log
-      # endpoint), so a red build would otherwise be a screenshot someone has to relay. The log goes
-      # to its own branch, so it never fights the device job over evidence/m3-device.
-      - name: Publish the gradle log when the build is red
-        if: failure()
+      # endpoint), so the transcripts go to their own branch, where raw.githubusercontent.com can
+      # serve them. evidence/ci-logs is separate from evidence/m3-device so the two jobs never
+      # fight over one branch.
+      #
+      # The gate transcript is published on every run, green or red; the full gradle log only when
+      # the job is red, which is the only time it explains anything.
+      #
+      # The push happens from a shallow clone in $RUNNER_TEMP, not from the workspace: checking out
+      # the evidence branch here would replace the tree the release step below reads the APK from.
+      - name: Publish the transcripts
+        if: always()
         shell: bash
         env:
           GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JOB_STATUS: ${{ job.status }}
         run: |
           set -uo pipefail
-          file="${RUNNER_TEMP}/gradle.log"
-          if [ ! -f "$file" ]; then echo "no gradle log was produced"; exit 0; fi
-          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
-          git fetch -q origin evidence/ci-logs || true
-          git checkout -q -B collect refs/remotes/origin/evidence/ci-logs || git checkout -q -B collect
-          mkdir -p ci-logs
-          cp "$file" "ci-logs/gradle-${{ github.run_id }}.log"
-          git add -f ci-logs
-          git -c user.name=aoyuon-ci -c user.email=ci@aoyuon.local commit -q -m "ci: gradle log for run ${{ github.run_id }}" || true
-          if git push origin HEAD:refs/heads/evidence/ci-logs; then
-            echo "published ci-logs/gradle-${{ github.run_id }}.log"
-          else
-            echo "::warning::could not publish the gradle log"
+          staging="$(mktemp -d)"
+          copied=0
+          add() {
+            if [ -f "$2" ]; then
+              cp "$2" "${staging}/${1}-${{ github.run_id }}.log"
+              copied=$((copied + 1))
+            fi
+          }
+          add spacing-gate "${RUNNER_TEMP}/spacing-gate.log"
+          if [ "$JOB_STATUS" = "failure" ]; then add gradle "${RUNNER_TEMP}/gradle.log"; fi
+          if [ "$copied" -eq 0 ]; then echo "no transcript was produced, nothing to publish"; exit 0; fi
+          ls -l "$staging"
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          repo="https://github.com/${GITHUB_REPOSITORY}.git"
+          if ! git -c "http.https://github.com/.extraheader=${header}" \
+                 clone -q --depth 1 --branch evidence/ci-logs "$repo" "${staging}/tree"; then
+            echo "::warning::could not clone evidence/ci-logs"
+            exit 0
           fi
-          git config --local --unset-all http.https://github.com/.extraheader || true
+          mkdir -p "${staging}/tree/ci-logs"
+          cp "${staging}"/*.log "${staging}/tree/ci-logs/"
+          cd "${staging}/tree"
+          git add -f ci-logs
+          git -c user.name=aoyuon-ci -c user.email=ci@aoyuon.local \
+              commit -q -m "ci: transcripts for run ${{ github.run_id }}" || true
+          if git -c "http.https://github.com/.extraheader=${header}" \
+                push -q origin HEAD:refs/heads/evidence/ci-logs; then
+            echo "published: $(cd "${staging}" && ls *.log | tr '\n' ' ')"
+          else
+            echo "::warning::could not publish the transcripts"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

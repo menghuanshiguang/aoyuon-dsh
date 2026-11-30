@@ -13,12 +13,17 @@ import org.jetbrains.kotlin.psi.KtObjectDeclaration
 import org.jetbrains.kotlin.psi.KtProperty
 
 /**
- * `docs/14 §3.2` (v1.3), D-red-4: the value sets themselves, so nobody quietly adds a step.
+ * `docs/14 §3.2` (v1.5), D-red-4: the value sets themselves, so nobody quietly adds a step.
  *
  * Three containers, three sets:
  *  - `AoyuonDimens.Spacing` must be exactly `{4, 8, 12, 16, 24, 32, 48}`;
  *  - `AoyuonDimens.Radius` must be exactly `{12, 18, 24, 28}`;
- *  - `AoyuonDimens.Size` must be exactly `{24, 28, 32, 40, 48, 56}`.
+ *  - `AoyuonDimens.Size` must be exactly `{16, 24, 28, 32, 40, 48, 56}`.
+ *
+ * These sets are the rule's own copy of the table in `docs/14 §3.2`; nothing reads the document. So
+ * this rule catches a change on one side of the code, and it cannot catch "the document says seven
+ * values and code plus rule both say six" — that comparison is the gap 验收员 reported, and closing
+ * it means either reading the table here or generating all three from one source.
  *
  * Duplicated values are fine — `Spacing.xxl` and `Spacing.dividerInset` are both 48 — because the
  * check is on the distinct value set, not on the member count. A `Dp` property directly under
@@ -36,7 +41,7 @@ class AoyuonDimensValues(config: Config = Config.empty) : Rule(config) {
 
     private val spacingScale = setOf(4.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0)
     private val radiusScale = setOf(12.0, 18.0, 24.0, 28.0)
-    private val sizeScale = setOf(24.0, 28.0, 32.0, 40.0, 48.0, 56.0)
+    private val sizeScale = setOf(16.0, 24.0, 28.0, 32.0, 40.0, 48.0, 56.0)
 
     override fun visitObjectDeclaration(declaration: KtObjectDeclaration) {
         super.visitObjectDeclaration(declaration)
