@@ -8,76 +8,45 @@ import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
+import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
 import org.jetbrains.kotlin.psi.KtProperty
 
 /**
- * `docs/14 §3.2`: the value set itself, so nobody quietly adds an eighth spacing step.
+ * `docs/14 §3.2` (v1.3), D-red-4: the value sets themselves, so nobody quietly adds a step.
  *
- * Banning literals alone cannot stop `val gap = 10.dp` living inside `AoyuonDimens`, because that
- * file is excluded from [AoyuonLiteralDp] — it is the one place numbers are supposed to exist. So
- * this rule reads the object and compares its containers to the frozen sets:
- *
+ * Three containers, three sets:
  *  - `AoyuonDimens.Spacing` must be exactly `{4, 8, 12, 16, 24, 32, 48}`;
  *  - `AoyuonDimens.Radius` must be exactly `{12, 18, 24, 28}`;
- *  - a `Dp` property directly under `AoyuonDimens` is a bypass and is reported.
+ *  - `AoyuonDimens.Size` must be exactly `{24, 28, 32, 40, 48, 56}`.
  *
- * The two containers are what make this checkable at all: the sets overlap on 12 and 24, so without
- * a place for each group no rule could tell a spacing token from a radius token. Member names stay
- * free, which is what `docs/14` left to the implementer.
+ * Duplicated values are fine — `Spacing.xxl` and `Spacing.dividerInset` are both 48 — because the
+ * check is on the distinct value set, not on the member count. A `Dp` property directly under
+ * `AoyuonDimens`, outside the three containers, is reported: that is how a value could otherwise
+ * sneak past [AoyuonDimensNamespace], which only knows how to classify references *into* a container.
  */
 class AoyuonDimensValues(config: Config = Config.empty) : Rule(config) {
 
     override val issue = Issue(
         id = "AoyuonDimensValues",
         severity = Severity.Maintainability,
-        description = "AoyuonDimens drifted from the seven-step spacing / four-step radius scale.",
+        description = "AoyuonDimens drifted from its frozen value sets.",
         debt = Debt.FIVE_MINS,
     )
 
     private val spacingScale = setOf(4.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0)
     private val radiusScale = setOf(12.0, 18.0, 24.0, 28.0)
+    private val sizeScale = setOf(24.0, 28.0, 32.0, 40.0, 48.0, 56.0)
 
     override fun visitObjectDeclaration(declaration: KtObjectDeclaration) {
         super.visitObjectDeclaration(declaration)
         if (declaration.name != "AoyuonDimens") return
         val body = declaration.body ?: return
-
         val nested = body.declarations.filterIsInstance<KtObjectDeclaration>()
-        val spacing = nested.firstOrNull { it.name == "Spacing" }
-        val radius = nested.firstOrNull { it.name == "Radius" }
 
-        if (spacing == null || radius == null) {
-            report(
-                CodeSmell(
-                    issue,
-                    Entity.from(declaration),
-                    "dimens drifted from the seven-step scale: AoyuonDimens must hold a Spacing and a Radius object",
-                )
-            )
-            return
-        }
-
-        val foundSpacing = dpValuesOf(spacing)
-        val foundRadius = dpValuesOf(radius)
-        if (foundSpacing != spacingScale) {
-            report(
-                CodeSmell(
-                    issue,
-                    Entity.from(spacing),
-                    "dimens drifted from the seven-step scale: spacing found=$foundSpacing expected=$spacingScale",
-                )
-            )
-        }
-        if (foundRadius != radiusScale) {
-            report(
-                CodeSmell(
-                    issue,
-                    Entity.from(radius),
-                    "dimens drifted from the seven-step scale: radius found=$foundRadius expected=$radiusScale",
-                )
-            )
-        }
+        check(declaration, nested, "Spacing", spacingScale)
+        check(declaration, nested, "Radius", radiusScale)
+        check(declaration, nested, "Size", sizeScale)
 
         val stray = body.declarations
             .filterIsInstance<KtProperty>()
@@ -88,13 +57,42 @@ class AoyuonDimensValues(config: Config = Config.empty) : Rule(config) {
                 CodeSmell(
                     issue,
                     Entity.from(declaration),
-                    "spacing bypasses the token object: $stray is a Dp outside Spacing/Radius",
+                    "spacing bypasses the token object: $stray is a Dp outside Spacing/Radius/Size",
                 )
             )
         }
     }
 
-    private fun dpValuesOf(container: KtObjectDeclaration): Set<Double> =
+    private fun check(
+        declaration: KtObjectDeclaration,
+        nested: List<KtObjectDeclaration>,
+        name: String,
+        expected: Set<Double>,
+    ) {
+        val container = nested.firstOrNull { it.name == name }
+        if (container == null) {
+            report(
+                CodeSmell(
+                    issue,
+                    Entity.from(declaration),
+                    "dimens drifted from the frozen scale: AoyuonDimens.$name is missing",
+                )
+            )
+            return
+        }
+        val found = valuesOf(container)
+        if (found != expected) {
+            report(
+                CodeSmell(
+                    issue,
+                    Entity.from(container),
+                    "dimens drifted from the frozen scale: $name found=$found expected=$expected",
+                )
+            )
+        }
+    }
+
+    private fun valuesOf(container: KtObjectDeclaration): Set<Double> =
         container.body?.declarations
             ?.filterIsInstance<KtProperty>()
             ?.mapNotNull { it.dpLiteral() }
@@ -103,11 +101,8 @@ class AoyuonDimensValues(config: Config = Config.empty) : Rule(config) {
 
     private fun KtProperty.dpLiteral(): Double? {
         val qualified = initializer as? KtDotQualifiedExpression ?: return null
-        if ((qualified.selectorExpression as? org.jetbrains.kotlin.psi.KtNameReferenceExpression)
-                ?.getReferencedName() != "dp"
-        ) {
-            return null
-        }
+        val selector = qualified.selectorExpression as? KtNameReferenceExpression ?: return null
+        if (selector.getReferencedName() != "dp") return null
         return qualified.receiverExpression.text.replace("_", "").toDoubleOrNull()
     }
 }

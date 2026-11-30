@@ -61,7 +61,7 @@ private fun GlassScene(
         LocalGlassQuality provides variant.quality,
     ) {
         val backdrop = rememberGlassBackdrop()
-        Box(Modifier.size(AoyuonDimens.Spacing.xxl * 7).background(scheme.background)) {
+        Box(Modifier.size(AoyuonDimens.Size.rowHeight * 6).background(scheme.background)) {
             GlassBackdropLayer(backdrop = backdrop, modifier = Modifier.matchParentSize()) {
                 Box(
                     Modifier

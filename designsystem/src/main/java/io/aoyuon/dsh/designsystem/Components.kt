@@ -1,6 +1,5 @@
 package io.aoyuon.dsh.designsystem
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,15 +33,18 @@ import com.kyant.backdrop.Backdrop
  * creates a layer of its own, which is what keeps the render tree acyclic.
  */
 
-/** A bottom sheet: square bottom corners, a drag handle, and its content in a padded column. */
+/**
+ * A bottom sheet: square bottom corners and its content in a padded column.
+ *
+ * No drag handle on purpose — `docs/05 §八` lists the reference's"把手 + 回弹曲线" under 不抄, because
+ * it is iOS sheet semantics Android users do not expect.
+ */
 @Composable
 fun GlassSheet(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    showHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val scheme = LocalAoyuonSemantic.current
     GlassSurface(
         backdrop = backdrop,
         modifier = modifier.fillMaxWidth(),
@@ -56,17 +59,6 @@ fun GlassSheet(
                 .padding(AoyuonDimens.Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.sm),
         ) {
-            if (showHandle) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .size(
-                            width = AoyuonDimens.Spacing.xl,
-                            height = AoyuonDimens.Spacing.xxs,
-                        )
-                        .background(scheme.glassStroke, RoundedCornerShape(AoyuonDimens.Radius.sm))
-                )
-            }
             content()
         }
     }
@@ -137,13 +129,15 @@ fun GlassButton(
     GlassSurface(
         backdrop = backdrop,
         modifier = modifier,
-        shape = RoundedCornerShape(AoyuonDimens.Spacing.xxl / 2),
+        // A pill: percent, not a radius token (docs/14 v1.3) — half of a token height goes
+        // wrong the moment the height changes.
+        shape = RoundedCornerShape(percent = 50),
         tint = if (emphasized) scheme.accent.copy(alpha = 0.55f) else scheme.glassTint,
     ) {
         Row(
             Modifier
                 .clickable(role = Role.Button, onClick = onClick)
-                .height(AoyuonDimens.Spacing.xxl)
+                .height(AoyuonDimens.Size.button)
                 .padding(horizontal = AoyuonDimens.Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xs),
@@ -172,12 +166,12 @@ fun GlassIconButton(
 ) {
     GlassSurface(
         backdrop = backdrop,
-        modifier = modifier.size(AoyuonDimens.Spacing.xxl),
-        shape = RoundedCornerShape(AoyuonDimens.Spacing.xxl / 2),
+        modifier = modifier.size(AoyuonDimens.Size.iconButton),
+        shape = CircleShape,
     ) {
         Box(
             Modifier
-                .size(AoyuonDimens.Spacing.xxl)
+                .size(AoyuonDimens.Size.iconButton)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { this.contentDescription = contentDescription },
             contentAlignment = Alignment.Center,

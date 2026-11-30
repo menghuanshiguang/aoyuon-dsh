@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# docs/14 §3.3, D-red-3: prove the spacing gate is active *and* able to fail.
+# docs/14 §3.3 (v1.2), D-red-3: prove the spacing gate is active *and* able to fail, in one
+# transcript, so the exit codes sit next to each other instead of on trust.
 #
-# Five detekt runs, one transcript, so the two exit codes sit next to each other and nobody has to
-# take "the rule is enabled" on trust:
+# Seven detekt runs:
+#   1  clean tree                                     -> exit 0
+#   2  a stray `padding(10.dp)` in :designsystem      -> exit≠0, AoyuonLiteralDp
+#   3  probe removed                                  -> exit 0
+#   4  `10.dp` smuggled into AoyuonDimens.Spacing     -> exit≠0, AoyuonDimensValues
+#   5  Dimens.kt restored                             -> exit 0
+#   6  `height(AoyuonDimens.Spacing.md)` — a gap in a size slot -> exit≠0, AoyuonDimensNamespace
+#   7  probe removed                                  -> exit 0, SPACING_GATE_GREEN_RESTORED
 #
-#   1  clean tree                                  -> exit 0   SPACING_GATE_BASELINE
-#   2  a stray `padding(10.dp)` in :designsystem   -> exit≠0 with AoyuonLiteralDp
-#                                                              SPACING_GATE_PROVEN_RED
-#   3  probe removed                               -> exit 0   SPACING_GATE_RESTORED
-#   4  `10.dp` smuggled into AoyuonDimens.Spacing  -> exit≠0 with AoyuonDimensValues
-#                                                              SPACING_GATE_DIMENS_PROVEN_RED
-#   5  Dimens.kt restored                          -> exit 0   SPACING_GATE_GREEN_RESTORED
-#
-# Step 4 matters as much as step 2: a rule that only bans literals cannot notice an eighth spacing
-# step added *inside* the token object, which is exactly what D-red-4 exists for.
+# Phase 6 is the v1.2 addition (D-red-7). Without it the sets could still be crossed: 24 is a legal
+# spacing and a legal radius, so only the call site tells them apart.
 set -uo pipefail
 
 probe=designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt
@@ -31,17 +30,34 @@ run_detekt() {
         :designsystem:detekt :ui:detekt 2>&1
 }
 
-echo "=== 1/5 clean tree, expected green ==="
-out=$(run_detekt)
-code=$?
-printf '%s\n' "$out" | tail -15
-echo "SPACING_GATE_BASELINE exit=$code"
-if [ "$code" -ne 0 ]; then
-    echo "SPACING_GATE_BROKEN the clean tree is not green, so the gate reports something else than a spacing violation"
-    fail=1
-fi
+expect_green() {
+    local label=$1 out code
+    out=$(run_detekt)
+    code=$?
+    printf '%s\n' "$out" | tail -8
+    echo "$label exit=$code"
+    if [ "$code" -ne 0 ]; then
+        echo "SPACING_GATE_BROKEN $label expected a green run and did not get one"
+        fail=1
+    fi
+}
 
-echo "=== 2/5 inject a stray literal dp, expected red ==="
+expect_red_on() {
+    local label=$1 rule=$2 out code
+    out=$(run_detekt)
+    code=$?
+    printf '%s\n' "$out" | grep -E "$rule|spacing bypasses|literal dp found|dimens drifted" | head -4
+    echo "$label exit=$code rule=$rule"
+    if [ "$code" -eq 0 ] || ! printf '%s\n' "$out" | grep -q "$rule"; then
+        echo "SPACING_GATE_BROKEN $label did not turn the gate red on $rule"
+        fail=1
+    fi
+}
+
+echo "=== 1/7 clean tree, expected green ==="
+expect_green SPACING_GATE_BASELINE
+
+echo "=== 2/7 inject a literal dp, expected red on AoyuonLiteralDp ==="
 cat >"$probe" <<'KT'
 package io.aoyuon.dsh.designsystem
 
@@ -51,27 +67,13 @@ import androidx.compose.ui.unit.dp
 
 internal fun spacingGateProbe(modifier: Modifier): Modifier = modifier.padding(10.dp)
 KT
-out=$(run_detekt)
-code=$?
-printf '%s\n' "$out" | grep -E "AoyuonLiteralDp|literal dp found" | head -5
-echo "SPACING_GATE_PROVEN_RED exit=$code"
-if [ "$code" -eq 0 ] || ! printf '%s\n' "$out" | grep -q "AoyuonLiteralDp"; then
-    echo "SPACING_GATE_BROKEN an injected padding(10.dp) did not turn the gate red"
-    fail=1
-fi
+expect_red_on SPACING_GATE_PROVEN_RED AoyuonLiteralDp
 rm -f "$probe"
 
-echo "=== 3/5 probe removed, expected green again ==="
-out=$(run_detekt)
-code=$?
-printf '%s\n' "$out" | tail -5
-echo "SPACING_GATE_RESTORED exit=$code"
-if [ "$code" -ne 0 ]; then
-    echo "SPACING_GATE_BROKEN removing the violation did not restore green"
-    fail=1
-fi
+echo "=== 3/7 probe removed, expected green ==="
+expect_green SPACING_GATE_RESTORED
 
-echo "=== 4/5 add an eighth spacing step inside AoyuonDimens, expected red ==="
+echo "=== 4/7 an eighth spacing value inside AoyuonDimens, expected red on AoyuonDimensValues ==="
 python3 - "$dimens" <<'PY'
 import sys
 path = sys.argv[1]
@@ -80,24 +82,26 @@ needle = "    object Spacing {\n"
 assert needle in text, "AoyuonDimens.Spacing not found"
 open(path, "w").write(text.replace(needle, needle + "        val drifted = 10.dp\n", 1))
 PY
-out=$(run_detekt)
-code=$?
-printf '%s\n' "$out" | grep -E "AoyuonDimensValues|dimens drifted" | head -5
-echo "SPACING_GATE_DIMENS_PROVEN_RED exit=$code"
-if [ "$code" -eq 0 ] || ! printf '%s\n' "$out" | grep -q "AoyuonDimensValues"; then
-    echo "SPACING_GATE_BROKEN an eighth spacing value did not turn the gate red"
-    fail=1
-fi
+expect_red_on SPACING_GATE_DIMENS_PROVEN_RED AoyuonDimensValues
 git checkout -- "$dimens"
 
-echo "=== 5/5 restored, expected green ==="
-out=$(run_detekt)
-code=$?
-printf '%s\n' "$out" | tail -5
-echo "SPACING_GATE_GREEN_RESTORED exit=$code"
-if [ "$code" -ne 0 ]; then
-    echo "SPACING_GATE_BROKEN the restored tree is not green"
-    fail=1
-fi
+echo "=== 5/7 Dimens restored, expected green ==="
+expect_green SPACING_GATE_DIMENS_RESTORED
+
+echo "=== 6/7 a spacing token in a size slot, expected red on AoyuonDimensNamespace ==="
+cat >"$probe" <<'KT'
+package io.aoyuon.dsh.designsystem
+
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+
+internal fun spacingGateProbe(modifier: Modifier): Modifier =
+    modifier.height(AoyuonDimens.Spacing.md)
+KT
+expect_red_on SPACING_GATE_NAMESPACE_PROVEN_RED AoyuonDimensNamespace
+rm -f "$probe"
+
+echo "=== 7/7 probe removed, expected green ==="
+expect_green SPACING_GATE_GREEN_RESTORED
 
 exit "$fail"
