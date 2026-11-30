@@ -119,7 +119,11 @@ jobs:
         run: |
           set -uo pipefail
           [ -f line-a.txt ] || echo "no transcript produced" > line-a.txt
-          git checkout -B evidence/line-a-digest
+          if git fetch --depth=1 origin evidence/line-a-digest 2>/dev/null; then
+            git checkout -B evidence/line-a-digest FETCH_HEAD   # 续着上一份证据写，不覆盖
+          else
+            git checkout -B evidence/line-a-digest
+          fi
           mkdir -p evidence
           cp line-a.txt "evidence/${{ inputs.run_id }}-line-a-digest.txt"
           git add -f "evidence/${{ inputs.run_id }}-line-a-digest.txt"
@@ -171,7 +175,11 @@ jobs:
         run: |
           set -uo pipefail
           [ -f line-b.txt ] || echo "no transcript produced" > line-b.txt
-          git checkout -B evidence/line-b-dependency-gate
+          if git fetch --depth=1 origin evidence/line-b-dependency-gate 2>/dev/null; then
+            git checkout -B evidence/line-b-dependency-gate FETCH_HEAD   # 续着上一份证据写，不覆盖
+          else
+            git checkout -B evidence/line-b-dependency-gate
+          fi
           mkdir -p evidence
           cp line-b.txt "evidence/${{ inputs.run_id }}-line-b-dependency-gate.txt"
           git add -f "evidence/${{ inputs.run_id }}-line-b-dependency-gate.txt"
