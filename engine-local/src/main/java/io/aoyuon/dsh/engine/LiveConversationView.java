@@ -66,10 +66,15 @@ final class LiveConversationView extends TextView {
         setText(text.toString());
     }
 
-    /** Exactly the assistant text this attempt has rendered so far, which the digest covers. */
+    /** Every assistant row currently rendered, concatenated in entries order with no separator. */
     private String drawnText() {
-        DisplayEntry entry = entries.get(latest.getAttemptId());
-        return entry instanceof DisplayEntry.AssistantText ? ((DisplayEntry.AssistantText) entry).getText() : "";
+        StringBuilder text = new StringBuilder();
+        for (DisplayEntry entry : entries.values()) {
+            if (entry instanceof DisplayEntry.AssistantText) {
+                text.append(((DisplayEntry.AssistantText) entry).getText());
+            }
+        }
+        return text.toString();
     }
 
     /** Assistant prose only: tool rows growing must never count as streaming progress. */
@@ -91,7 +96,7 @@ final class LiveConversationView extends TextView {
         try {
             JSONObject event = new JSONObject()
                     .put("sessionId", latest.getSessionId())
-                    .put("assistantDigest", ContentDigest.sha256Hex(drawnText()))
+                    .put("assistantTextSha256", ContentDigest.sha256Hex(drawnText()))
                     .put("turn", latest.getTurn())
                     .put("attemptId", latest.getAttemptId())
                     .put("index", latest.getIndex())

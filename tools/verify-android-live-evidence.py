@@ -178,14 +178,24 @@ def verify(directory):
     # Every drawn length must be a real prefix of the stream: the UI may record one chunk late,
     # but no number that no prefix of the deltas produces is allowed. The digest then pins the
     # characters behind that number, which a length alone cannot do.
+    def stream_text(attempt, index):
+        """Assistant text on screen: earlier attempts whole, then this attempt through index."""
+        text = ""
+        for earlier in order:
+            limit = index if earlier == attempt else float("inf")
+            text += "".join(delta_text[(earlier, i)] for i in sorted(j for a, j in delta_text if a == earlier)
+                            if i <= limit)
+            if earlier == attempt:
+                break
+        return text
+
     prefixes = {}
     digests = {}
     for attempt in order:
-        text = ""
         for index in sorted(i for a, i in delta_text if a == attempt):
-            text += delta_text[(attempt, index)]
             prefixes.setdefault(attempt, {})[committed_text(attempt, index)] = index
-            digests.setdefault(attempt, {})[index] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            digests.setdefault(attempt, {})[index] = hashlib.sha256(
+                stream_text(attempt, index).encode("utf-8")).hexdigest()
 
     reps = [row for row in rows if row["kind"] == "replay"]
     require(len(reps) == 1, "Replay did not clear and rebuild the preview exactly once")
@@ -215,9 +225,9 @@ def verify(directory):
         recorded = prefixes.get(attempt, {}).get(draw["assistantCharacters"])
         require(recorded is not None, "Draw assistantCharacters is not a real prefix of its streamed text")
         require(recorded >= draw["index"], "Draw assistantCharacters comes from an earlier chunk than its index")
-        require(bool(draw.get("assistantDigest")), "Draw carries no assistant digest")
-        require(draw["assistantDigest"] == digests[attempt][recorded],
-                "Draw assistantDigest does not match the streamed text at its length")
+        require(bool(draw.get("assistantTextSha256")), "Draw carries no assistantTextSha256")
+        require(draw["assistantTextSha256"] == digests[attempt][recorded],
+                "Draw assistantTextSha256 does not match the streamed text at its length")
         painted.setdefault(attempt, []).append(draw)
         if draw["atNanos"] >= ended_at:
             # The UI thread may lag the turn/end frame: record it, never let it void a good run.
@@ -246,6 +256,10 @@ def verify(directory):
                     "Last draw of an attempt does not match its streamed text length")
             qualifying.append(attempt)
     require(qualifying, "Fewer than two counted live draws in one attempt")
+    # A floor is a policy, not a proof: a hashed snapshot says nothing about how dense the
+    # streaming was, so a handful of frames covering a long stream is refused by count alone.
+    floor = min(10, len(deltas))
+    require(len(counted) >= floor, f"Only {len(counted)} counted draws for {len(deltas)} deltas (floor {floor})")
     require(any(f"COMPLETE sessionId={session} turn={turn} textDeltas={len(deltas)}" in line for line in log),
             "Android completion log does not agree with raw frames")
     print(f"sessionId={session} turn={turn} liveTextDeltas={len(deltas)} "

@@ -108,8 +108,15 @@ def build(active=True, second=False, step1=None, step2=None, start_at=12_000):
 
 
 def attempt_text(attempt, index):
-    """This attempt's own streamed text through index; earlier attempts are not in the digest."""
+    """This attempt's own streamed text through index."""
     return "".join(text for at, text in (A1 if attempt == "a1" else A2) if at <= index)
+
+
+def screen_text_at(attempt, index):
+    """Everything the screen shows as prose: earlier attempts whole, then this attempt ahead."""
+    if attempt == "a1":
+        return attempt_text("a1", index)
+    return attempt_text("a1", 10 ** 9) + attempt_text("a2", index)
 
 
 def sha(text):
@@ -122,9 +129,9 @@ def draw(attempt, index, at_nanos, generation=GENERATION, applied=REPLAY_APPLIED
     if digest is None:
         # The length names a real prefix; the digest is that prefix unless a case says otherwise.
         matched = [at for at, _ in (A1 if attempt == "a1" else A2) if screen_text(attempt, at) == chars]
-        digest = sha(attempt_text(attempt, matched[0])) if matched else sha("")
+        digest = sha(screen_text_at(attempt, matched[0])) if matched else sha("")
     payload = {"sessionId": session, "turn": 1, "attemptId": attempt, "index": index, "liveDeltas": 1,
-               "assistantCharacters": chars, "assistantDigest": digest, "characters": chars + 20,
+               "assistantCharacters": chars, "assistantTextSha256": digest, "characters": chars + 20,
                "generation": generation, "appliedAtNanos": applied, "atNanos": at_nanos}
     return f"I/AoyuonLive( 101): DRAW {json.dumps(payload)}"
 
@@ -210,14 +217,24 @@ def main():
         print("two_valid_draws_then_extra_post_end_draw: expected=PASS observed=PASS")
 
         # 增量必须与它那一步提交的正文绑死。
-        late = [snapshot(), chunk(0, "Read", 18_000), chunk(1, "ing", 18_500),
-                chunk(2, " the file.", 19_000)] + build()[3:]
+        letters = list("abcdefghijkl")
+        alone = "".join(letters)
+        stream = ([snapshot()] + [chunk(at, letter, 18_000 + at) for at, letter in enumerate(letters)]
+                  + build(step1=alone)[3:])
+        late_draws = [draw("a1", at, 20_000 + at, characters=at + 2, digest=sha(alone[:at + 2]))
+                      for at in range(9)]
+        late_draws.append(draw("a1", 11, 20_100, characters=12, digest=sha(alone)))
         expect_pass(root, "draw_recorded_one_chunk_late",
-                    joined(stages(), late, [replay_row()]),
-                    log_lines([draw("a1", 0, 20_000, characters=7, digest=sha("Reading")),
-                               draw("a1", 2, 30_000, characters=17, digest=sha("Reading the file."))],
-                              text_deltas=3))
+                    joined(stages(), stream, [replay_row()]),
+                    log_lines(late_draws, text_deltas=12))
         print("draw_recorded_one_chunk_late: expected=PASS observed=PASS")
+
+        expect_fail(root, "too_few_draws_for_the_stream",
+                    joined(stages(), stream, [replay_row()]),
+                    log_lines([draw("a1", 0, 20_000, characters=2, digest=sha(alone[:2])),
+                               draw("a1", 11, 30_000, characters=12, digest=sha(alone))], text_deltas=12),
+                    ["counted draws for 12 deltas (floor 10)"])
+        print("too_few_draws_for_the_stream: expected=REJECT observed=REJECT")
 
         expect_pass(root, "streamed_text_matches_committed_message",
                     joined(stages(), build(second=True), [replay_row()]),
@@ -247,7 +264,7 @@ def main():
                     joined(stages(), build(), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000),
                                draw("a1", 1, 30_000, digest=sha("Reading the fiLe"))]),
-                    ["assistantDigest does not match the streamed text at its length"])
+                    ["assistantTextSha256 does not match the streamed text at its length"])
         print("digest_from_different_text_of_same_length: expected=REJECT observed=REJECT")
 
         expect_fail(root, "foreign_session_draw",
