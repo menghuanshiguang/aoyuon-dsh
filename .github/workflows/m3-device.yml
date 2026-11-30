@@ -1,0 +1,202 @@
+name: M3 device (real phone over frp)
+
+# Three jobs, on purpose:
+#
+#   apk               builds the debug APK and unit-tests the whitelist gate (no device needed)
+#   device            connects to the phone through the frp tunnel and produces the evidence
+#   device-gate-proof sends one method that is not on the whitelist and is red by design
+#
+# The last job always ends red: that is the proof, and it is why a run of this workflow reports
+# failure even when the phone job is green. Read the job statuses, not the run conclusion.
+#
+# The phone belongs to a person. This workflow installs only our own package, writes only
+# /data/local/tmp/aoyuon/, clears it before finishing, and `night_mode` puts the owner's dark-mode
+# setting back before it returns.
+
+on:
+  push:
+    branches: [m3-device]
+    paths:
+      - 'tools/device/**'
+      - 'engine-local/**'
+      - 'domain/**'
+      - 'ui/**'
+      - 'designsystem/**'
+      - 'protocol/**'
+      - 'protocol.json'
+      - 'contract-gaps.json'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/m3-device.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+# One device, one job: the tunnel and the phone are shared, so never run two of these at once.
+concurrency:
+  group: m3-device
+  cancel-in-progress: false
+
+env:
+  GIT_AUTHOR_NAME: aoyuon-ci
+  GIT_AUTHOR_EMAIL: ci@aoyuon.local
+  GIT_COMMITTER_NAME: aoyuon-ci
+  GIT_COMMITTER_EMAIL: ci@aoyuon.local
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
+
+      - name: Unit-test the device gate (no phone needed)
+        shell: bash
+        run: python3 -m unittest discover -s tools/device -p 'test_*.py' -v 2>&1 | tee device-gate-tests.log
+
+      - name: Build the debug APK
+        shell: bash
+        run: |
+          npm install --global --no-audit --no-fund pnpm@11.28.5
+          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          bash tools/prepare-node-mobile.sh
+          bash tools/prepare-dsh-android-addon.sh
+          bash tools/prepare-dsh-engine.sh
+          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
+          ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoyuon-m3-apk
+          path: engine-local/build/outputs/apk/debug/engine-local-debug.apk
+          if-no-files-found: error
+
+  device:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DEVCTL_TOKEN: ${{ secrets.DEVCTL_TOKEN }}
+      DEVCTL_CERT_SHA256: ${{ vars.DEVCTL_CERT_SHA256 }}
+      DEVCTL_CERT_FILE: ${{ runner.temp }}/devctl-aoyuon.pem
+      DEVCTL_HOST: hk-6.qwq.fan
+      DEVCTL_PORT: '36685'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoyuon-m3-apk
+          path: engine-local/build/outputs/apk/debug
+
+      # stdout is one JSON line, stderr carries the docs/14 §10.5 markers; probe.sh keeps them
+      # apart and prints both, so the log is readable and the JSON files stay parseable.
+      - name: Read-only probe (model, Android, uid, frame size)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/device/probe.sh evidence device-info device_info
+
+      - name: Install (forcing a reinstall if a run left the package behind)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/device/probe.sh evidence install install \
+            --apk engine-local/build/outputs/apk/debug/engine-local-debug.apk
+
+      - name: Launch, screenshot, frames, logcat, night mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/device/probe.sh evidence launch launch
+          sleep 10
+          bash tools/device/probe.sh evidence screencap screencap --out evidence/screenshot.png
+          # docs/14 §2.2 four steps: our app is in front (checked by the executor), reset the HWUI
+          # ring, let the app's own scenario run, then read summary and framestats.
+          bash tools/device/probe.sh evidence gfxinfo-reset gfxinfo --action reset
+          bash tools/device/probe.sh evidence gfxinfo-summary gfxinfo --action summary --out evidence/gfxinfo-summary.txt
+          bash tools/device/probe.sh evidence gfxinfo-framestats gfxinfo --action framestats --out evidence/gfxinfo-framestats.txt
+          bash tools/device/probe.sh evidence logcat logcat_tail --lines 400 --out evidence/logcat.txt
+          bash tools/device/probe.sh evidence night-mode night_mode --mode yes
+
+      - name: Stop the app, uninstall our package, clear /data/local/tmp/aoyuon
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          bash tools/device/probe.sh evidence stop stop || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aoyuon-m3-device-evidence
+          path: evidence/
+          if-no-files-found: warn
+
+      - name: Publish to evidence/m3-device
+        if: always()
+        shell: bash
+        env:
+          GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          mkdir -p publish
+          cp -a evidence/. publish/ 2>/dev/null || true
+          echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > publish/run.txt
+          git checkout -B evidence/m3-device
+          mkdir -p "evidence/${{ github.run_id }}"
+          cp -a publish/. "evidence/${{ github.run_id }}/"
+          git add -f "evidence/${{ github.run_id }}"
+          git commit -m "evidence: M3 device run ${{ github.run_id }}" || true
+          # token 只经 extraheader 走一次，不进 remote URL、不留在 config 里
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          if git push --force origin HEAD:refs/heads/evidence/m3-device; then
+            echo "published evidence/m3-device/${{ github.run_id }}"
+          else
+            echo "::warning::could not publish evidence/m3-device (contents: write 被仓库策略限制)"
+          fi
+          git config --local --unset-all http.https://github.com/.extraheader || true
+
+  # Deliberately red. The gate is only proven when an off-whitelist method both fails and says so;
+  # the run therefore reports failure by design, and this job's log says which of the two happened.
+  device-gate-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: An off-whitelist method must be refused
+        shell: bash
+        run: |
+          set +e
+          out=$(python3 tools/device/device_ctl.py shell --command "reboot" 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$out"
+          echo "gate rc=$code"
+          if [ "$code" -eq 2 ] && printf '%s\n' "$out" | grep -q 'DEVICE_CMD_DENIED'; then
+            echo 'GATE_PROOF: refused with exit 2 and DEVICE_CMD_DENIED; failing this job on purpose'
+          else
+            echo 'GATE_WRONG: an off-whitelist method was not refused with exit 2'
+          fi
+          exit 1
