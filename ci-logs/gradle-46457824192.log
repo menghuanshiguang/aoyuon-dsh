@@ -1,0 +1,125 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :engine-local:preBuild UP-TO-DATE
+> Task :engine-local:preDebugBuild UP-TO-DATE
+> Task :engine-local:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :protocol:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :protocol:generateProtocol
+{
+  methods: 224,
+  uniqueIdentifiers: 224,
+  kotlinFiles: 226,
+  methodsWithOwnFile: 224,
+  models: 1022,
+  opaqueResults: 68,
+  missingParameterSchemas: 1,
+  unconstrainedParameters: 1
+}
+File list: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/kotlin-files.txt
+Method map: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/method-map.json
+
+> Task :domain:processResources NO-SOURCE
+> Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :designsystem:preBuild UP-TO-DATE
+> Task :designsystem:preDebugBuild UP-TO-DATE
+> Task :designsystem:generateDebugResValues
+> Task :designsystem:generateDebugResources
+> Task :designsystem:packageDebugResources
+> Task :designsystem:javaPreCompileDebug
+> Task :engine-local:generateDebugBuildConfig
+> Task :engine-local:javaPreCompileDebug
+> Task :designsystem:parseDebugLocalResources
+> Task :designsystem:compileDebugLibraryResources
+> Task :ui:preBuild UP-TO-DATE
+> Task :ui:preDebugBuild UP-TO-DATE
+> Task :designsystem:writeDebugAarMetadata
+> Task :ui:writeDebugAarMetadata
+> Task :designsystem:generateDebugRFile
+> Task :engine-local:checkDebugAarMetadata
+> Task :engine-local:generateDebugResValues
+> Task :ui:generateDebugResValues
+> Task :ui:generateDebugResources
+> Task :ui:packageDebugResources
+> Task :engine-local:mapDebugSourceSetPaths
+> Task :engine-local:generateDebugResources
+> Task :engine-local:packageDebugResources
+> Task :engine-local:parseDebugLocalResources
+> Task :engine-local:createDebugCompatibleScreenManifests
+> Task :designsystem:extractDeepLinksDebug
+> Task :protocol:compileKotlin
+> Task :designsystem:processDebugManifest
+> Task :engine-local:extractDeepLinksDebug
+> Task :ui:extractDeepLinksDebug
+> Task :engine-local:mergeDebugResources
+> Task :ui:processDebugManifest
+> Task :ui:compileDebugLibraryResources
+> Task :engine-local:processDebugMainManifest
+> Task :engine-local:processDebugManifest
+> Task :engine-local:processDebugManifestForPackage
+> Task :ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ui:parseDebugLocalResources
+> Task :ui:javaPreCompileDebug
+> Task :ui:generateDebugRFile
+> Task :designsystem:mergeDebugShaders
+> Task :designsystem:compileDebugShaders NO-SOURCE
+> Task :designsystem:generateDebugAssets UP-TO-DATE
+> Task :designsystem:mergeDebugAssets
+> Task :engine-local:mergeDebugShaders
+> Task :engine-local:compileDebugShaders NO-SOURCE
+> Task :engine-local:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugShaders
+> Task :ui:compileDebugShaders NO-SOURCE
+> Task :ui:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugAssets
+> Task :engine-local:processDebugResources
+> Task :engine-local:mergeDebugAssets
+> Task :engine-local:desugarDebugFileDependencies
+> Task :protocol:processResources NO-SOURCE
+> Task :engine-local:processDebugJavaRes NO-SOURCE
+> Task :engine-local:checkDebugDuplicateClasses
+> Task :engine-local:compressDebugAssets
+> Task :designsystem:compileDebugKotlin
+> Task :engine-local:mergeExtDexDebug
+> Task :protocol:compileJava NO-SOURCE
+> Task :designsystem:compileDebugJavaWithJavac NO-SOURCE
+> Task :designsystem:bundleLibCompileToJarDebug
+> Task :designsystem:bundleLibRuntimeToJarDebug
+> Task :protocol:classes UP-TO-DATE
+> Task :protocol:jar
+> Task :designsystem:processDebugJavaRes
+> Task :designsystem:bundleLibRuntimeToDirDebug
+> Task :domain:compileKotlin
+> Task :domain:compileJava NO-SOURCE
+> Task :domain:classes UP-TO-DATE
+> Task :domain:jar
+> Task :designsystem:mergeDebugJniLibFolders
+> Task :designsystem:mergeDebugNativeLibs NO-SOURCE
+> Task :designsystem:copyDebugJniLibsProjectOnly
+> Task :engine-local:configureCMakeDebug[arm64-v8a]
+
+> Task :ui:compileDebugKotlin FAILED
+e: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/src/main/java/io/aoyuon/dsh/ui/SessionActivity.kt:36:37 Unresolved reference 'EXTRA_GLASS_DEGRADED'.
+e: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/src/main/java/io/aoyuon/dsh/ui/SessionActivity.kt:37:40 Unresolved reference 'EXTRA_GLASS'.
+e: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/src/main/java/io/aoyuon/dsh/ui/SessionActivity.kt:37:56 Unresolved reference 'GLASS_DEGRADED'.
+e: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/src/main/java/io/aoyuon/dsh/ui/SessionActivity.kt:41:54 Unresolved reference 'GLASS_DEGRADED'.
+
+> Task :engine-local:buildCMakeDebug[arm64-v8a]
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1796054896756.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':ui:compileDebugKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 56s
+60 actionable tasks: 60 executed
