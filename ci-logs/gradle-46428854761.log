@@ -1,82 +1,158 @@
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796045987766.json
+> Task :engine-local:preBuild UP-TO-DATE
+> Task :engine-local:preDebugBuild UP-TO-DATE
+> Task :engine-local:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :protocol:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :protocol:generateProtocol
+{
+  methods: 224,
+  uniqueIdentifiers: 224,
+  kotlinFiles: 226,
+  methodsWithOwnFile: 224,
+  models: 1022,
+  opaqueResults: 68,
+  missingParameterSchemas: 1,
+  unconstrainedParameters: 1
+}
+File list: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/kotlin-files.txt
+Method map: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/method-map.json
+
+> Task :domain:processResources NO-SOURCE
+> Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :designsystem:preBuild UP-TO-DATE
+> Task :designsystem:preDebugBuild UP-TO-DATE
+> Task :designsystem:generateDebugResValues
+> Task :designsystem:generateDebugResources
+> Task :designsystem:packageDebugResources
+> Task :designsystem:javaPreCompileDebug
+> Task :engine-local:generateDebugBuildConfig
+> Task :engine-local:javaPreCompileDebug
+> Task :designsystem:parseDebugLocalResources
+> Task :designsystem:compileDebugLibraryResources
+> Task :ui:preBuild UP-TO-DATE
+> Task :ui:preDebugBuild UP-TO-DATE
+> Task :designsystem:writeDebugAarMetadata
+> Task :ui:writeDebugAarMetadata
+> Task :designsystem:generateDebugRFile
+> Task :engine-local:checkDebugAarMetadata
+> Task :protocol:compileKotlin
+> Task :engine-local:generateDebugResValues
+> Task :ui:generateDebugResValues
+> Task :ui:generateDebugResources
+> Task :ui:packageDebugResources
+> Task :engine-local:mapDebugSourceSetPaths
+> Task :engine-local:generateDebugResources
+> Task :engine-local:packageDebugResources
+> Task :engine-local:parseDebugLocalResources
+> Task :engine-local:createDebugCompatibleScreenManifests
+> Task :designsystem:extractDeepLinksDebug
+> Task :engine-local:mergeDebugResources
+> Task :engine-local:extractDeepLinksDebug
+> Task :ui:extractDeepLinksDebug
+> Task :designsystem:processDebugManifest
+> Task :ui:processDebugManifest
+> Task :engine-local:processDebugMainManifest
+> Task :engine-local:processDebugManifest
+> Task :ui:compileDebugLibraryResources
+> Task :engine-local:processDebugManifestForPackage
+> Task :ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ui:parseDebugLocalResources
+> Task :ui:javaPreCompileDebug
+> Task :ui:generateDebugRFile
+> Task :designsystem:mergeDebugShaders
+> Task :designsystem:compileDebugShaders NO-SOURCE
+> Task :designsystem:generateDebugAssets UP-TO-DATE
+> Task :designsystem:mergeDebugAssets
+> Task :engine-local:mergeDebugShaders
+> Task :engine-local:compileDebugShaders NO-SOURCE
+> Task :engine-local:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugShaders
+> Task :ui:compileDebugShaders NO-SOURCE
+> Task :ui:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugAssets
+> Task :engine-local:processDebugResources
+> Task :engine-local:mergeDebugAssets
+> Task :engine-local:desugarDebugFileDependencies
+> Task :protocol:processResources NO-SOURCE
+> Task :engine-local:processDebugJavaRes NO-SOURCE
+> Task :engine-local:checkDebugDuplicateClasses
+> Task :engine-local:compressDebugAssets
+> Task :designsystem:compileDebugKotlin
+> Task :engine-local:mergeExtDexDebug
+> Task :protocol:compileJava NO-SOURCE
+> Task :designsystem:compileDebugJavaWithJavac NO-SOURCE
+> Task :designsystem:bundleLibCompileToJarDebug
+> Task :designsystem:bundleLibRuntimeToJarDebug
+> Task :protocol:classes UP-TO-DATE
+> Task :domain:compileKotlin
+> Task :protocol:jar
+> Task :domain:compileJava NO-SOURCE
+> Task :domain:classes UP-TO-DATE
+> Task :domain:jar
+> Task :designsystem:processDebugJavaRes
+> Task :designsystem:bundleLibRuntimeToDirDebug
+> Task :designsystem:mergeDebugJniLibFolders
+> Task :designsystem:mergeDebugNativeLibs NO-SOURCE
+> Task :designsystem:copyDebugJniLibsProjectOnly
+> Task :engine-local:configureCMakeDebug[arm64-v8a]
+> Task :ui:compileDebugKotlin
+> Task :engine-local:buildCMakeDebug[arm64-v8a]
+> Task :ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :ui:bundleLibRuntimeToJarDebug
+> Task :ui:bundleLibCompileToJarDebug
+> Task :engine-local:compileDebugJavaWithJavac
+> Task :engine-local:dexBuilderDebug
+> Task :ui:processDebugJavaRes
+> Task :engine-local:mergeDebugGlobalSynthetics
+> Task :ui:bundleLibRuntimeToDirDebug
+> Task :engine-local:mergeDebugJniLibFolders
+> Task :ui:mergeDebugJniLibFolders
+> Task :ui:mergeDebugNativeLibs NO-SOURCE
+> Task :engine-local:mergeProjectDexDebug
+> Task :ui:copyDebugJniLibsProjectOnly
+> Task :engine-local:mergeDebugJavaResource
+> Task :engine-local:validateSigningDebug
+> Task :engine-local:writeDebugAppMetadata
+> Task :engine-local:writeDebugSigningConfigVersions
+> Task :designsystem:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-local:mergeDebugNativeLibs
+> Task :designsystem:generateDebugUnitTestStubRFile
+> Task :designsystem:javaPreCompileDebugUnitTest
+> Task :ui:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-local:stripDebugDebugSymbols
+> Task :ui:generateDebugUnitTestStubRFile
+> Task :ui:javaPreCompileDebugUnitTest
+> Task :designsystem:compileDebugUnitTestKotlin
+> Task :designsystem:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :designsystem:processDebugUnitTestJavaRes
+> Task :ui:compileDebugUnitTestKotlin
+> Task :engine-local:mergeLibDexDebug
+> Task :designsystem:testDebugUnitTest
+> Task :ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :ui:processDebugUnitTestJavaRes
+
+> Task :ui:testDebugUnitTest FAILED
+
+RelativeTimeTest > earlierTodayShowsA_24HourClock FAILED
+    org.junit.ComparisonFailure at RelativeTimeTest.kt:28
+
+10 tests completed, 1 failed
+
+> Task :engine-local:packageDebug
+> Task :engine-local:createDebugApkListingFileRedirect
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796046624924.json
 
 FAILURE: Build failed with an exception.
 
 * What went wrong:
-A problem occurred configuring root project 'aoyuon-dsh'.
-> Could not resolve all artifacts for configuration 'classpath'.
-   > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10.
-     Required by:
-         root project : > org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin:2.3.10
-         root project : > org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.3.10
-      > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10.
-         > Could not parse POM https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.10/kotlin-gradle-plugin-2.3.10.pom
-            > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.3.10.
-               > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.3.10.
-                  > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'.
-                     > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-               > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.3.10.
-                  > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'.
-                     > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.10/kotlin-gradle-plugin-2.3.10.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.10/kotlin-gradle-plugin-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-serialization:2.3.10.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.3.10/kotlin-serialization-2.3.10.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.3.10/kotlin-serialization-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.3.10.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.3.10/compose-compiler-gradle-plugin-2.3.10.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.3.10/compose-compiler-gradle-plugin-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-> There are 4 more failures with identical causes.
+Execution failed for task ':ui:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/build/reports/tests/testDebugUnitTest/index.html
 
 * Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
 > Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
 
-BUILD FAILED in 34s
-RETRY_ON_429 attempt=1 exit=1 reason=package-server; sleeping 60s then repeating the same command
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796046081362.json
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-A problem occurred configuring root project 'aoyuon-dsh'.
-> Could not resolve all artifacts for configuration 'classpath'.
-   > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10.
-     Required by:
-         root project : > org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin:2.3.10
-         root project : > org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.3.10
-      > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10.
-         > Could not parse POM https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.10/kotlin-gradle-plugin-2.3.10.pom
-            > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.3.10.
-               > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.3.10.
-                  > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'.
-                     > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-               > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.3.10.
-                  > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'.
-                     > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.3.10/kotlin-gradle-plugins-bom-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.10.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.10/kotlin-gradle-plugin-2.3.10.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.10/kotlin-gradle-plugin-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-serialization:2.3.10.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.3.10/kotlin-serialization-2.3.10.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.3.10/kotlin-serialization-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.3.10.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.3.10/compose-compiler-gradle-plugin-2.3.10.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.3.10/compose-compiler-gradle-plugin-2.3.10.pom'. Received status code 429 from server: Too Many Requests
-> There are 4 more failures with identical causes.
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 28s
-RETRY_ON_429 attempt=2 exit=1
+BUILD FAILED in 2m 28s
+90 actionable tasks: 90 executed
