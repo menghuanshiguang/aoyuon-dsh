@@ -20,6 +20,15 @@ jobs:
     environment: aoyuon-m1-live
     timeout-minutes: 45
     steps:
+      # Fail in seconds, not after a ten-minute build: a missing secret is the one
+      # condition we can check without checking anything out.
+      - name: Fail fast when the live credential is missing
+        shell: bash
+        env:
+          AOYUON_M1_DEEPSEEK_API_KEY: ${{ secrets.AOYUON_M1_DEEPSEEK_API_KEY }}
+        run: |
+          test -n "${AOYUON_M1_DEEPSEEK_API_KEY:-}" \
+            || { echo 'Missing AOYUON_M1_DEEPSEEK_API_KEY in environment aoyuon-m1-live'; exit 1; }
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -60,7 +69,6 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            test -n "${AOYUON_M1_DEEPSEEK_API_KEY:-}" || { echo 'Missing AOYUON_M1_DEEPSEEK_API_KEY in environment aoyuon-m1-live'; exit 1; }
             adb install -r engine-local/build/outputs/apk/debug/engine-local-debug.apk
             python3 -u tools/run-android-live-conversation.py
             python3 -u tools/verify-android-live-evidence.py engine-local/build/live-evidence
