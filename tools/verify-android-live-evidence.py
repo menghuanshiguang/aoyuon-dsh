@@ -1,6 +1,7 @@
 """Verify one live Android trace without treating snapshot text as a live delta."""
 
 from pathlib import Path
+import hashlib
 import json
 import re
 import sys
@@ -175,11 +176,16 @@ def verify(directory):
         return total
 
     # Every drawn length must be a real prefix of the stream: the UI may record one chunk late,
-    # but no number that no prefix of the deltas produces is allowed.
+    # but no number that no prefix of the deltas produces is allowed. The digest then pins the
+    # characters behind that number, which a length alone cannot do.
     prefixes = {}
+    digests = {}
     for attempt in order:
+        text = ""
         for index in sorted(i for a, i in delta_text if a == attempt):
+            text += delta_text[(attempt, index)]
             prefixes.setdefault(attempt, {})[committed_text(attempt, index)] = index
+            digests.setdefault(attempt, {})[index] = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     reps = [row for row in rows if row["kind"] == "replay"]
     require(len(reps) == 1, "Replay did not clear and rebuild the preview exactly once")
@@ -209,6 +215,9 @@ def verify(directory):
         recorded = prefixes.get(attempt, {}).get(draw["assistantCharacters"])
         require(recorded is not None, "Draw assistantCharacters is not a real prefix of its streamed text")
         require(recorded >= draw["index"], "Draw assistantCharacters comes from an earlier chunk than its index")
+        require(bool(draw.get("assistantDigest")), "Draw carries no assistant digest")
+        require(draw["assistantDigest"] == digests[attempt][recorded],
+                "Draw assistantDigest does not match the streamed text at its length")
         painted.setdefault(attempt, []).append(draw)
         if draw["atNanos"] >= ended_at:
             # The UI thread may lag the turn/end frame: record it, never let it void a good run.

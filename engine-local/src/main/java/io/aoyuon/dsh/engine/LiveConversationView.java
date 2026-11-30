@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.util.Log;
 import android.widget.TextView;
+import io.aoyuon.dsh.domain.ContentDigest;
 import io.aoyuon.dsh.domain.DisplayEntry;
 import io.aoyuon.dsh.domain.DisplayReplay;
 import io.aoyuon.dsh.domain.LiveTextDelta;
@@ -65,6 +66,12 @@ final class LiveConversationView extends TextView {
         setText(text.toString());
     }
 
+    /** Exactly the assistant text this attempt has rendered so far, which the digest covers. */
+    private String drawnText() {
+        DisplayEntry entry = entries.get(latest.getAttemptId());
+        return entry instanceof DisplayEntry.AssistantText ? ((DisplayEntry.AssistantText) entry).getText() : "";
+    }
+
     /** Assistant prose only: tool rows growing must never count as streaming progress. */
     private int assistantCharacters() {
         int total = 0;
@@ -84,6 +91,7 @@ final class LiveConversationView extends TextView {
         try {
             JSONObject event = new JSONObject()
                     .put("sessionId", latest.getSessionId())
+                    .put("assistantDigest", ContentDigest.sha256Hex(drawnText()))
                     .put("turn", latest.getTurn())
                     .put("attemptId", latest.getAttemptId())
                     .put("index", latest.getIndex())

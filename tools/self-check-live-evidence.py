@@ -4,6 +4,7 @@ No model, no emulator, no credential: every trace here is synthetic, so this run
 """
 
 from pathlib import Path
+import hashlib
 import importlib
 import json
 import sys
@@ -106,12 +107,25 @@ def build(active=True, second=False, step1=None, step2=None, start_at=12_000):
     return rows
 
 
+def attempt_text(attempt, index):
+    """This attempt's own streamed text through index; earlier attempts are not in the digest."""
+    return "".join(text for at, text in (A1 if attempt == "a1" else A2) if at <= index)
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def draw(attempt, index, at_nanos, generation=GENERATION, applied=REPLAY_APPLIED,
-         session=SESSION, characters=None):
+         session=SESSION, characters=None, digest=None):
     chars = screen_text(attempt, index) if characters is None else characters
+    if digest is None:
+        # The length names a real prefix; the digest is that prefix unless a case says otherwise.
+        matched = [at for at, _ in (A1 if attempt == "a1" else A2) if screen_text(attempt, at) == chars]
+        digest = sha(attempt_text(attempt, matched[0])) if matched else sha("")
     payload = {"sessionId": session, "turn": 1, "attemptId": attempt, "index": index, "liveDeltas": 1,
-               "assistantCharacters": chars, "characters": chars + 20, "generation": generation,
-               "appliedAtNanos": applied, "atNanos": at_nanos}
+               "assistantCharacters": chars, "assistantDigest": digest, "characters": chars + 20,
+               "generation": generation, "appliedAtNanos": applied, "atNanos": at_nanos}
     return f"I/AoyuonLive( 101): DRAW {json.dumps(payload)}"
 
 
@@ -200,8 +214,9 @@ def main():
                 chunk(2, " the file.", 19_000)] + build()[3:]
         expect_pass(root, "draw_recorded_one_chunk_late",
                     joined(stages(), late, [replay_row()]),
-                    log_lines([draw("a1", 0, 20_000, characters=7),
-                               draw("a1", 2, 30_000, characters=17)], text_deltas=3))
+                    log_lines([draw("a1", 0, 20_000, characters=7, digest=sha("Reading")),
+                               draw("a1", 2, 30_000, characters=17, digest=sha("Reading the file."))],
+                              text_deltas=3))
         print("draw_recorded_one_chunk_late: expected=PASS observed=PASS")
 
         expect_pass(root, "streamed_text_matches_committed_message",
@@ -227,6 +242,13 @@ def main():
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000, characters=10)]),
                     ["is not a real prefix of its streamed text"])
         print("draw_characters_not_matching_delta_length: expected=REJECT observed=REJECT")
+
+        expect_fail(root, "digest_from_different_text_of_same_length",
+                    joined(stages(), build(), [replay_row()]),
+                    log_lines([draw("a1", 0, 20_000),
+                               draw("a1", 1, 30_000, digest=sha("Reading the fiLe"))]),
+                    ["assistantDigest does not match the streamed text at its length"])
+        print("digest_from_different_text_of_same_length: expected=REJECT observed=REJECT")
 
         expect_fail(root, "foreign_session_draw",
                     joined(stages(), build(), [replay_row()]),
