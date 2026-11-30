@@ -1,0 +1,70 @@
+run=46362263733 expect=red
+artifact=evidence
+turn=1 deltas=113 chars=407 draws=30 counted=29
+A-red-5 floor = min(deltas, max(2, ceil(deltas*0.15))) per attempt: {':1': 2, ':2': 16}  counts: {':1': 5, ':2': 24}
+full_sha256=8603d15d94347123c9ddcd85004ec9de359fb20f4dbc686901ac4e62a7a13dba
+A-red-1: 30  例: [('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:1', 1), ('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:1', 2), ('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:1', 7)]
+A-red-2: 0
+A-red-3: 0
+A-red-4: 0
+A-red-5: 0
+A-red-6: 0
+
+VERDICT 不通过（命中 30 条）
+artifact exit=1 expect=red
+ok      30 draws
+three   3 draws
+tamper  30 draws
+length  30 draws
+artifact=fixtures/ok
+turn=1 deltas=113 chars=407 draws=30 counted=29
+A-red-5 floor = min(deltas, max(2, ceil(deltas*0.15))) per attempt: {':1': 2, ':2': 16}  counts: {':1': 5, ':2': 24}
+full_sha256=8603d15d94347123c9ddcd85004ec9de359fb20f4dbc686901ac4e62a7a13dba
+A-red-1: 0
+A-red-2: 0
+A-red-3: 0
+A-red-4: 0
+A-red-5: 0
+A-red-6: 0
+
+VERDICT 通过（命中 0 条）
+ok exit=0 expected=0
+artifact=fixtures/three
+turn=1 deltas=113 chars=407 draws=3 counted=2
+A-red-5 floor = min(deltas, max(2, ceil(deltas*0.15))) per attempt: {':1': 2, ':2': 16}  counts: {':2': 2}
+full_sha256=8603d15d94347123c9ddcd85004ec9de359fb20f4dbc686901ac4e62a7a13dba
+A-red-1: 0
+A-red-2: 0
+A-red-3: 0
+A-red-4: 0
+A-red-5: 2  例: [('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:1', 0, 2, 9), ('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:2', 2, 16, 104)]
+A-red-6: 0
+
+VERDICT 不通过（命中 2 条）
+three exit=1 expected=1
+artifact=fixtures/tamper
+turn=1 deltas=113 chars=407 draws=30 counted=29
+A-red-5 floor = min(deltas, max(2, ceil(deltas*0.15))) per attempt: {':1': 2, ':2': 16}  counts: {':1': 5, ':2': 24}
+full_sha256=8603d15d94347123c9ddcd85004ec9de359fb20f4dbc686901ac4e62a7a13dba
+A-red-1: 0
+A-red-2: 0
+A-red-3: 1  例: [('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:1', 1)]
+A-red-4: 0
+A-red-5: 0
+A-red-6: 0
+
+VERDICT 不通过（命中 1 条）
+tamper exit=1 expected=1
+artifact=fixtures/length
+turn=1 deltas=113 chars=407 draws=30 counted=29
+A-red-5 floor = min(deltas, max(2, ceil(deltas*0.15))) per attempt: {':1': 2, ':2': 16}  counts: {':1': 5, ':2': 24}
+full_sha256=8603d15d94347123c9ddcd85004ec9de359fb20f4dbc686901ac4e62a7a13dba
+A-red-1: 0
+A-red-2: 0
+A-red-3: 0
+A-red-4: 1  例: [(('session-720c9842-f71e-4a7f-babe-3ac8353d09ea:1', 1), 1, 0)]
+A-red-5: 0
+A-red-6: 0
+
+VERDICT 不通过（命中 1 条）
+length exit=1 expected=1
