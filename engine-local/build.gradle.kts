@@ -35,4 +35,7 @@ android {
 }
 
 // The M1 smoke APK is the composition root. Its Activity only calls :domain.
-dependencies { implementation(project(":domain")) }
+dependencies {
+    implementation(project(":domain"))
+    implementation(project(":ui"))
+}

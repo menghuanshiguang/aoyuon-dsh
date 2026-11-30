@@ -1,0 +1,50 @@
+name: M2 UI skeleton
+
+on:
+  push:
+    branches: [ui-shell]
+    paths:
+      - 'ui/**'
+      - 'designsystem/**'
+      - 'domain/**'
+      - 'ci/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/m2-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skeleton:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
+      - name: Assemble, lint and test the skeleton
+        shell: bash
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          gradle --no-daemon --no-build-cache --console=plain \
+            :designsystem:assembleDebug :ui:assembleDebug :ui:lintDebug :ui:testDebugUnitTest
+      - name: Dependency gate: :ui must not see :protocol
+        shell: bash
+        run: |
+          gradle --no-daemon --console=plain \
+            --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate
