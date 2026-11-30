@@ -94,7 +94,8 @@ jobs:
         run: |
           set -o pipefail
           npm install --global --no-audit --no-fund pnpm@11.28.5
-          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
           bash tools/prepare-dsh-android-addon.sh
           bash tools/prepare-dsh-engine.sh

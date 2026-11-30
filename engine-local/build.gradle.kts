@@ -14,7 +14,7 @@ val aoyuonAbis: List<String> = (findProperty("aoyuonAbi") as String?)
 
 android {
     namespace = "io.aoyuon.dsh.engine"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
