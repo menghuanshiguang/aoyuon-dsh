@@ -1,0 +1,9 @@
+------------------------------------------------------------
+Project ':ui'
+------------------------------------------------------------
+
+debugRuntimeClasspath - Runtime classpath of compilation 'debug' (target  (androidJvm)).
++--- project :domain
+|    +--- project :protocol
+|    \--- org.jetbrains.kotlin:kotlin-stdlib:2.0.0
+\--- project :designsystem

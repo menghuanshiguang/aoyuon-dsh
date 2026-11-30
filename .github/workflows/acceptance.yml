@@ -1,0 +1,102 @@
+name: M2 acceptance (independent)
+
+# 验收员独立闸门：不跑实现者的验证器，只用自己的重算器与依赖解析。
+# 触发后下载指定 run 的 android-live-evidence artifact，先把旧 artifact 判红，
+# 再用它生成四份固定回归用例，逐条断言 exit 码。
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '产出 android-live-evidence 的 run id'
+        required: true
+        default: '46362263733'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  line-a-digest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download the live artifact from run ${{ inputs.run_id }}
+        uses: actions/download-artifact@v4
+        with:
+          name: android-live-evidence
+          path: evidence
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Old artifact must be RED
+        shell: bash
+        run: |
+          set +e
+          python3 tools/acceptance/recompute_draw_digest.py evidence | tee old.txt
+          code=${PIPESTATUS[0]}
+          echo "old exit=$code"
+          if [ "$code" -eq 0 ]; then
+            echo "::error::old artifact must be red (no assistantTextSha256)"
+            exit 1
+          fi
+
+      - name: Build fixed regression fixtures from that artifact
+        run: python3 tools/acceptance/make_fixtures.py evidence fixtures
+
+      - name: Assert each fixture's exit code and red reason
+        shell: bash
+        run: |
+          check() {
+            name=$1; expected=$2; pattern=$3
+            set +e
+            python3 tools/acceptance/recompute_draw_digest.py "fixtures/$name" | tee "$name.txt"
+            code=${PIPESTATUS[0]}
+            set -e
+            echo "$name exit=$code expected=$expected"
+            if [ "$code" -ne "$expected" ]; then
+              echo "::error::$name exit=$code != $expected"
+              exit 1
+            fi
+            if [ -n "$pattern" ] && ! grep -q "$pattern" "$name.txt"; then
+              echo "::error::$name did not report $pattern"
+              exit 1
+            fi
+          }
+          set -e
+          check ok 0 ""
+          check three 1 "A-red-5: 2"
+          check tamper 1 "A-red-3: 1"
+          check length 1 "A-red-4: 1"
+
+  line-b-dependency-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Synthetic Gradle graphs (the real gate is ci/gate-ui-protocol.init.gradle.kts)
+        shell: bash
+        run: |
+          check() {
+            case=$1; rule=$2; expected=$3
+            set +e
+            python3 tools/acceptance/check_ui_deps.py "tools/acceptance/fixtures/deps/$case.txt" --rule "$rule"
+            code=$?
+            set -e
+            echo "$case $rule exit=$code expected=$expected"
+            if [ "$code" -ne "$expected" ]; then
+              echo "::error::$case $rule exit=$code != $expected"
+              exit 1
+            fi
+          }
+          set -e
+          check compile-pass any 0
+          check compile-fail any 1
+          check runtime-transitive direct 0
+          check runtime-transitive any 1
+          check wrong-module any 1
