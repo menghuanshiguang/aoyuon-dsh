@@ -164,13 +164,13 @@ def verify(directory):
     def up_to(attempt, index):
         return sum(len(delta_text[(a, i)]) for a, i in delta_text if a == attempt and i <= index)
 
-    def on_screen(attempt, index):
-        """What :domain reported as drawn: earlier attempts in full, then this attempt's deltas."""
-        total = up_to(attempt, index)
+    def committed_text(attempt):
+        """The drawn assistant text once this attempt's stream is complete."""
+        total = 0
         for earlier in order:
+            total += up_to(earlier, float("inf"))
             if earlier == attempt:
                 break
-            total += up_to(earlier, float("inf"))
         return total
 
     reps = [row for row in rows if row["kind"] == "replay"]
@@ -178,6 +178,7 @@ def verify(directory):
     replay = reps[0]
     log = (directory / "android.log").read_text().splitlines()
     counted = []
+    painted = {}
     after_end = 0
     for line in log:
         match = re.search(r"\bAoyuonLive\([^)]*\): DRAW (\{.*\})$", line)
@@ -197,8 +198,7 @@ def verify(directory):
         require(starts[attempt] <= received <= draw["atNanos"], "Delta or draw falls outside its attempt window")
         require(draw["liveDeltas"] >= 1, "Draw reports no live delta")
         require(draw["characters"] >= draw["assistantCharacters"], "Draw reports more prose than it drew")
-        require(draw["assistantCharacters"] == on_screen(attempt, draw["index"]),
-                "Draw assistantCharacters does not match the streamed text length")
+        painted.setdefault(attempt, []).append(draw)
         if draw["atNanos"] >= ended_at:
             # The UI thread may lag the turn/end frame: record it, never let it void a good run.
             after_end += 1
@@ -218,6 +218,12 @@ def verify(directory):
         require(all(a["assistantCharacters"] < b["assistantCharacters"] for a, b in zip(items, items[1:])),
                 "Assistant text did not grow between draws")
         if len(items) >= 2:
+            # The wire and the log are two different clock domains, so only the end state is
+            # comparable: the attempt's last drawing must show its whole streamed text. That
+            # drawing is often painted after turn/end, which F9 records without counting.
+            last = max(painted[attempt], key=lambda draw: draw["atNanos"])
+            require(last["assistantCharacters"] == committed_text(attempt),
+                    "Last draw of an attempt does not match its streamed text length")
             qualifying.append(attempt)
     require(qualifying, "Fewer than two counted live draws in one attempt")
     require(any(f"COMPLETE sessionId={session} turn={turn} textDeltas={len(deltas)}" in line for line in log),

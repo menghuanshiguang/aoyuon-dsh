@@ -216,8 +216,8 @@ def main():
 
         expect_fail(root, "draw_characters_not_matching_delta_length",
                     joined(stages(), build(), [replay_row()]),
-                    log_lines([draw("a1", 0, 20_000, characters=20), draw("a1", 1, 30_000)]),
-                    ["Draw assistantCharacters does not match the streamed text length"])
+                    log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000, characters=10)]),
+                    ["Last draw of an attempt does not match its streamed text length"])
         print("draw_characters_not_matching_delta_length: expected=REJECT observed=REJECT")
 
         expect_fail(root, "foreign_session_draw",
@@ -299,7 +299,7 @@ def main():
                     joined(stages(), build(), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000, characters=7),
                                draw("a1", 1, 30_000, characters=7)]),
-                    ["Draw assistantCharacters does not match the streamed text length"])
+                    ["Assistant text did not grow between draws"])
 
         expect_fail(root, "snapshot-only",
                     joined(stages(), [snapshot()], [replay_row()]),
