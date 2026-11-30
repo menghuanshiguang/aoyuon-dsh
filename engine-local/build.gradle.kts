@@ -6,6 +6,10 @@ android {
     namespace = "io.aoyuon.dsh.engine"
     compileSdk = 35
     ndkVersion = "27.2.12479018"
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     buildFeatures { buildConfig = true }
     packaging { jniLibs.useLegacyPackaging = true }
     sourceSets.getByName("main").assets.srcDir("generated/dsh-assets")
@@ -29,3 +33,6 @@ android {
         }
     }
 }
+
+// The M1 smoke APK is the composition root. Its Activity only calls :domain.
+dependencies { implementation(project(":domain")) }

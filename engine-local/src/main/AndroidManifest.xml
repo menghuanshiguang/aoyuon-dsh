@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:allowBackup="false" android:label="Aoyuon Engine">
+    <application android:allowBackup="false" android:label="Aoyuon Engine"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".EngineActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

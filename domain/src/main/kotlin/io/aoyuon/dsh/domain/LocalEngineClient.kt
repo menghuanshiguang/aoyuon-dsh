@@ -40,11 +40,9 @@ class LocalContractMismatch internal constructor(val health: LocalEngineHealth) 
 class LocalEngineConnection internal constructor(
     val health: LocalEngineHealth,
     val webSocketStatus: Int,
-    private val socket: WebSocket,
+    private val transport: Closeable,
 ) : Closeable {
-    override fun close() {
-        socket.close(1000, null)
-    }
+    override fun close() = transport.close()
 }
 
 /** Local-only client. The socket cannot be opened before the generated contract matches. */
@@ -78,7 +76,7 @@ class LocalEngineClient {
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(code, null)
+                webSocket.close(1000, null)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -90,7 +88,7 @@ class LocalEngineClient {
             val status = upgrade.get(5, TimeUnit.SECONDS)
             if (status != 101) throw IOException("Unexpected local engine WebSocket status $status")
             connected = true
-            return LocalEngineConnection(health, status, socket)
+            return LocalEngineConnection(health, status, Closeable { socket.close(1000, null) })
         } catch (failure: ExecutionException) {
             throw IOException("Local engine WebSocket upgrade failed", failure.cause)
         } catch (failure: TimeoutException) {
