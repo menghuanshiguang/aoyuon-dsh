@@ -99,20 +99,29 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          # android-emulator-runner executes this with /usr/bin/sh (dash): no `set -o pipefail`.
+          # So never pipe the verifier into tee — tee would return 0 and a red verdict would pass
+          # as green. Redirect, keep the code, print the file.
           script: |
-            set -uo pipefail
+            set -u
             adb install -r "$RUNNER_TEMP/green.apk"
             bash tools/run-ui-domain-emulator.sh engine-local/build/ui-evidence green
             python3 -u tools/verify-ui-domain-evidence.py \
               --dir engine-local/build/ui-evidence --protocol protocol.json --expect ok \
-              | tee engine-local/build/ui-evidence/verdict.txt
+              > engine-local/build/ui-evidence/verdict.txt 2>&1
+            green=$?
+            cat engine-local/build/ui-evidence/verdict.txt
+            if [ "$green" -ne 0 ]; then exit "$green"; fi
 
             adb install -r "$RUNNER_TEMP/counter.apk"
             bash tools/run-ui-domain-emulator.sh engine-local/build/ui-evidence-counter counter
             python3 -u tools/verify-ui-domain-evidence.py \
               --dir engine-local/build/ui-evidence-counter --protocol protocol.json \
               --expect red --reason UI_DOMAIN_TRACE_MISSING \
-              | tee engine-local/build/ui-evidence-counter/verdict.txt
+              > engine-local/build/ui-evidence-counter/verdict.txt 2>&1
+            counter=$?
+            cat engine-local/build/ui-evidence-counter/verdict.txt
+            if [ "$counter" -ne 0 ]; then exit "$counter"; fi
 
       - name: Upload the evidence
         if: always()
