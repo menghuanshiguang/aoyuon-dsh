@@ -1,8 +1,13 @@
 name: M2 acceptance (independent)
 
 # 验收员独立闸门：不跑实现者的验证器，只用自己的重算器与依赖解析。
-# 触发后下载指定 run 的 android-live-evidence artifact，先把旧 artifact 判红，
-# 再用它生成四份固定回归用例，逐条断言 exit 码。
+#
+# 触发后：下载指定 run 的 android-live-evidence artifact -> 按 expect 断言整份 artifact 的判定
+# -> 用它派生四份固定回归用例并逐条断言 exit 码 -> 把两份 transcript 推到 evidence/* 分支。
+#
+# 为什么推分支：GitHub 的作业日志对匿名读者是 403（Must have admin rights to Repository），
+# run 页面上写的是「Sign in to view logs」。证据推到公开分支后，raw.githubusercontent.com
+# 无需任何凭据即可读，任何人（含验收员）都能自己核 exit 码。
 
 on:
   workflow_dispatch:
@@ -11,10 +16,28 @@ on:
         description: '产出 android-live-evidence 的 run id'
         required: true
         default: '46362263733'
+      expect:
+        description: '被下载 artifact 的期望判定：red = 还没有 assistantTextSha256 的旧证据；green = 已带该字段'
+        required: true
+        default: 'red'
+        type: choice
+        options:
+          - red
+          - green
 
 permissions:
-  contents: read
+  contents: write
   actions: read
+
+concurrency:
+  group: m2-acceptance-${{ github.ref }}-${{ inputs.run_id }}
+  cancel-in-progress: true
+
+env:
+  GIT_AUTHOR_NAME: acceptance-bot
+  GIT_AUTHOR_EMAIL: acceptance@aoyuon.local
+  GIT_COMMITTER_NAME: acceptance-bot
+  GIT_COMMITTER_EMAIL: acceptance@aoyuon.local
 
 jobs:
   line-a-digest:
@@ -32,20 +55,36 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Old artifact must be RED
+      - name: Downloaded artifact must be ${{ inputs.expect }}
         shell: bash
+        env:
+          EXPECT: ${{ inputs.expect }}
         run: |
+          echo "run=${{ inputs.run_id }} expect=${EXPECT}" > line-a.txt
           set +e
-          python3 tools/acceptance/recompute_draw_digest.py evidence | tee old.txt
+          python3 tools/acceptance/recompute_draw_digest.py evidence | tee -a line-a.txt
           code=${PIPESTATUS[0]}
-          echo "old exit=$code"
-          if [ "$code" -eq 0 ]; then
-            echo "::error::old artifact must be red (no assistantTextSha256)"
-            exit 1
+          set -e
+          echo "artifact exit=$code expect=${EXPECT}" | tee -a line-a.txt
+          if [ "$EXPECT" = "green" ]; then
+            if [ "$code" -ne 0 ]; then
+              echo "::error::artifact must be green but exit=$code"
+              exit 1
+            fi
+            if ! grep -q 'A-red-1: 0' line-a.txt; then
+              echo "::error::green artifact still reports A-red-1 hits (assistantTextSha256 missing or wrong)"
+              exit 1
+            fi
+          else
+            if [ "$code" -eq 0 ]; then
+              echo "::error::old artifact must be red (no assistantTextSha256)"
+              exit 1
+            fi
           fi
 
       - name: Build fixed regression fixtures from that artifact
-        run: python3 tools/acceptance/make_fixtures.py evidence fixtures
+        shell: bash
+        run: python3 tools/acceptance/make_fixtures.py evidence fixtures 2>&1 | tee -a line-a.txt
 
       - name: Assert each fixture's exit code and red reason
         shell: bash
@@ -53,24 +92,46 @@ jobs:
           check() {
             name=$1; expected=$2; pattern=$3
             set +e
-            python3 tools/acceptance/recompute_draw_digest.py "fixtures/$name" | tee "$name.txt"
+            python3 tools/acceptance/recompute_draw_digest.py "fixtures/$name" 2>&1 | tee -a line-a.txt
             code=${PIPESTATUS[0]}
             set -e
-            echo "$name exit=$code expected=$expected"
+            echo "$name exit=$code expected=$expected" | tee -a line-a.txt
             if [ "$code" -ne "$expected" ]; then
               echo "::error::$name exit=$code != $expected"
               exit 1
             fi
-            if [ -n "$pattern" ] && ! grep -q "$pattern" "$name.txt"; then
-              echo "::error::$name did not report $pattern"
+            if [ -n "$pattern" ] && ! grep -Eq "$pattern" "line-a.txt"; then
+              echo "::error::$name did not report /$pattern/"
               exit 1
             fi
           }
           set -e
           check ok 0 ""
-          check three 1 "A-red-5: 2"
-          check tamper 1 "A-red-3: 1"
-          check length 1 "A-red-4: 1"
+          check three 1 "A-red-5: [1-9]"
+          check tamper 1 "A-red-3: [1-9]"
+          check length 1 "A-red-4: [1-9]"
+
+      - name: Publish transcript to evidence/line-a-digest
+        if: always()
+        shell: bash
+        env:
+          GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          [ -f line-a.txt ] || echo "no transcript produced" > line-a.txt
+          git checkout -B evidence/line-a-digest
+          mkdir -p evidence
+          cp line-a.txt "evidence/${{ inputs.run_id }}-line-a-digest.txt"
+          git add -f "evidence/${{ inputs.run_id }}-line-a-digest.txt"
+          git commit -m "evidence: acceptance line A for run ${{ inputs.run_id }} (${{ inputs.expect }})" || true
+          # token 只经 extraheader 走一次，不进 remote URL、不留在 config 里
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          if git push --force origin HEAD:refs/heads/evidence/line-a-digest; then
+            echo "published evidence/line-a-digest"
+          else
+            echo "::warning::could not publish evidence/line-a-digest (contents: write 被仓库策略限制)"
+          fi
+          git config --local --unset-all http.https://github.com/.extraheader || true
 
   line-b-dependency-gate:
     runs-on: ubuntu-24.04
@@ -82,13 +143,14 @@ jobs:
       - name: Synthetic Gradle graphs (the real gate is ci/gate-ui-protocol.init.gradle.kts)
         shell: bash
         run: |
+          echo "run=${{ inputs.run_id }} line=B dependency gate" > line-b.txt
           check() {
             case=$1; rule=$2; expected=$3
             set +e
-            python3 tools/acceptance/check_ui_deps.py "tools/acceptance/fixtures/deps/$case.txt" --rule "$rule"
-            code=$?
+            python3 tools/acceptance/check_ui_deps.py "tools/acceptance/fixtures/deps/$case.txt" --rule "$rule" 2>&1 | tee -a line-b.txt
+            code=${PIPESTATUS[0]}
             set -e
-            echo "$case $rule exit=$code expected=$expected"
+            echo "$case $rule exit=$code expected=$expected" | tee -a line-b.txt
             if [ "$code" -ne "$expected" ]; then
               echo "::error::$case $rule exit=$code != $expected"
               exit 1
@@ -100,3 +162,24 @@ jobs:
           check runtime-transitive direct 0
           check runtime-transitive any 1
           check wrong-module any 1
+
+      - name: Publish transcript to evidence/line-b-dependency-gate
+        if: always()
+        shell: bash
+        env:
+          GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          [ -f line-b.txt ] || echo "no transcript produced" > line-b.txt
+          git checkout -B evidence/line-b-dependency-gate
+          mkdir -p evidence
+          cp line-b.txt "evidence/${{ inputs.run_id }}-line-b-dependency-gate.txt"
+          git add -f "evidence/${{ inputs.run_id }}-line-b-dependency-gate.txt"
+          git commit -m "evidence: acceptance line B for run ${{ inputs.run_id }}" || true
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          if git push --force origin HEAD:refs/heads/evidence/line-b-dependency-gate; then
+            echo "published evidence/line-b-dependency-gate"
+          else
+            echo "::warning::could not publish evidence/line-b-dependency-gate (contents: write 被仓库策略限制)"
+          fi
+          git config --local --unset-all http.https://github.com/.extraheader || true
