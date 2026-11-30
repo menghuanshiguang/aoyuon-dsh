@@ -11,9 +11,12 @@ object LocalEngineAccess {
     @Volatile
     private var opened: LocalEngineConnection? = null
 
+    /** @JvmStatic keeps the Java composition root on `LocalEngineAccess.publish(...)`, as M1 does. */
+    @JvmStatic
     fun publish(connection: LocalEngineConnection) {
         opened = connection
     }
 
+    @JvmStatic
     fun current(): LocalEngineConnection? = opened
 }
