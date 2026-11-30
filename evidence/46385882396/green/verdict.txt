@@ -1,0 +1,1 @@
+UI_DOMAIN_EVIDENCE ok session=session-af611e70-4c88-407c-b51c-1e728be07189 rows=1 listed=1 contract=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f anchor=session-list engine_state=True screen=1080x1920 colours=24 varied=0.026

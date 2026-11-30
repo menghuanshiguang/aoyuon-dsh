@@ -1,0 +1,7 @@
+Starting: Intent { cmp=io.aoyuon.dsh.engine/.EngineActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: io.aoyuon.dsh.engine/.EngineActivity
+TotalTime: 2387
+WaitTime: 2429
+Complete

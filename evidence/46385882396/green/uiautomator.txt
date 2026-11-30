@@ -1,0 +1,2 @@
+UI hierchary dumped to: /sdcard/aoyuon-ui.xml
+/sdcard/aoyuon-ui.xml: 1 file pulled, 0 skipped. 0.1 MB/s (3161 bytes in 0.042s)

@@ -1,0 +1,12 @@
+--------- beginning of main
+11-30 09:02:37.514  4411  4798 I AoyuonEngine: process.versions.node=24.20.0 platform=android arch=x64
+11-30 09:02:37.522  4411  4798 I AoyuonEngine: DSH Android binding arch=x64 backend=nodeabi abi=node-v137 source=optional-package
+11-30 09:02:39.713  4411  4798 I AoyuonEngine: DSH profile entry executed version=0.2.2-rc.4
+11-30 09:02:39.899  4411  4797 I AoyuonClient: Matching contract: health HTTP 200 clientHash=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f engineHash=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f
+11-30 09:02:39.900  4411  4797 I AoyuonClient: WebSocket upgrade HTTP 101 /api/remote.mux
+11-30 09:02:39.933  4411  4411 I AoyuonEngine: Opened the :ui session page on the local engine connection
+11-30 09:02:40.021  4411  4411 I AoyuonUi: UI_DOMAIN source=io.aoyuon.dsh.ui.GateCounterProofCatalog rows=1 listed=1 created=11111111-1111-4111-8111-111111111111 contract=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f
+11-30 09:02:40.385  4411  4798 I AoyuonEngine: s_glBindAttribLocation: bind attrib 0 name position
+11-30 09:02:40.386  4411  4798 I AoyuonEngine: s_glBindAttribLocation: bind attrib 1 name coverage
+11-30 09:02:40.386  4411  4798 I AoyuonEngine: s_glBindAttribLocation: bind attrib 2 name color
+11-30 09:02:40.386  4411  4798 I AoyuonEngine: s_glBindAttribLocation: bind attrib 3 name geomSubset

@@ -1,0 +1,18 @@
+--------- beginning of main
+11-30 09:01:51.729  2831  4151 I AoyuonEngine: process.versions.node=24.20.0 platform=android arch=x64
+11-30 09:01:51.756  2831  4151 I AoyuonEngine: DSH Android binding arch=x64 backend=nodeabi abi=node-v137 source=optional-package
+11-30 09:01:58.293  2831  4151 I AoyuonEngine: DSH profile entry executed version=0.2.2-rc.4
+11-30 09:01:59.194  2831  4150 I AoyuonClient: Matching contract: health HTTP 200 clientHash=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f engineHash=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f
+11-30 09:01:59.195  2831  4150 I AoyuonClient: WebSocket upgrade HTTP 101 /api/remote.mux
+11-30 09:01:59.270  2831  2831 I AoyuonEngine: Opened the :ui session page on the local engine connection
+11-30 09:01:59.348  2831  4297 I AoyuonUiDomain: DOMAIN call=session/create
+11-30 09:01:59.584  2831  4297 I AoyuonUiDomain: DOMAIN created=session-af611e70-4c88-407c-b51c-1e728be07189
+11-30 09:01:59.584  2831  4297 I AoyuonUiDomain: DOMAIN call=session/list
+11-30 09:01:59.615  2831  4297 I AoyuonUiDomain: DOMAIN session/list rows=1 containsCreated=true
+11-30 09:01:59.615  2831  4297 I AoyuonUiDomain: DOMAIN contract=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f
+11-30 09:01:59.615  2831  4297 I AoyuonUiDomain: DOMAIN rows=1
+11-30 09:01:59.991  2831  4151 I AoyuonEngine: s_glBindAttribLocation: bind attrib 0 name position
+11-30 09:01:59.991  2831  4151 I AoyuonEngine: s_glBindAttribLocation: bind attrib 1 name coverage
+11-30 09:01:59.992  2831  4151 I AoyuonEngine: s_glBindAttribLocation: bind attrib 2 name color
+11-30 09:01:59.992  2831  4151 I AoyuonEngine: s_glBindAttribLocation: bind attrib 3 name geomSubset
+11-30 09:02:00.071  2831  2831 I AoyuonUi: UI_DOMAIN source=io.aoyuon.dsh.domain.EngineSessionCatalog rows=1 listed=1 created=session-af611e70-4c88-407c-b51c-1e728be07189 contract=29348e6fac7b2acbc61f512261c72481fde1e2699e1171054d382d9c3e9e277f

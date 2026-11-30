@@ -1,0 +1,37 @@
+{
+  "buildFiles": [
+    "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/usr/local/lib/android/sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/.cxx/Debug/4j12w581/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/usr/local/lib/android/sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/.cxx/Debug/4j12w581/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "aoyuon_engine::@6890427a1f51a3e7e1df": {
+      "artifactName": "aoyuon_engine",
+      "abi": "arm64-v8a",
+      "output": "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/build/intermediates/cxx/Debug/4j12w581/obj/arm64-v8a/libaoyuon_engine.so",
+      "runtimeFiles": [
+        "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/generated/node-mobile/bin/arm64-v8a/libnode.so"
+      ]
+    },
+    "aoyuon_require_builtin::@6890427a1f51a3e7e1df": {
+      "artifactName": "aoyuon_require_builtin",
+      "abi": "arm64-v8a",
+      "output": "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/build/intermediates/cxx/Debug/4j12w581/obj/arm64-v8a/libaoyuon_require_builtin.so",
+      "runtimeFiles": [
+        "/home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/generated/node-mobile/bin/arm64-v8a/libnode.so"
+      ]
+    }
+  }
+}
