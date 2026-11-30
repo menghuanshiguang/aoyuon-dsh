@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "aoyuon-dsh"
-include(":protocol", ":domain", ":engine-local")
+include(":protocol", ":domain", ":designsystem", ":ui", ":engine-local")

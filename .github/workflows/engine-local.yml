@@ -23,6 +23,10 @@ on:
       - '.github/workflows/engine-local.yml'
   workflow_dispatch:
 
+concurrency:
+  group: engine-local-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

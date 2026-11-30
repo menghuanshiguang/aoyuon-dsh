@@ -10,6 +10,10 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: m1-live
+  cancel-in-progress: false
+
 permissions:
   contents: read
 

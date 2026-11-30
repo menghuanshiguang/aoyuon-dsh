@@ -1,0 +1,157 @@
+name: M2 UI skeleton
+
+on:
+  push:
+    branches: [ui-shell, m2-ui-emulator]
+    paths:
+      - 'ui/**'
+      - 'designsystem/**'
+      - 'domain/**'
+      - 'protocol/**'
+      - 'protocol.json'
+      - 'contract-gaps.json'
+      - 'tools/generate-kotlin.mjs'
+      - 'tools/contract-gaps.mjs'
+      - 'gradle.properties'
+      - 'ci/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/m2-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: m2-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_AUTHOR_NAME: aoyuon-ci
+  GIT_AUTHOR_EMAIL: ci@aoyuon.local
+  GIT_COMMITTER_NAME: aoyuon-ci
+  GIT_COMMITTER_EMAIL: ci@aoyuon.local
+
+jobs:
+  skeleton:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
+      - name: Assemble, lint and test the skeleton
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 429 from the package servers is a source-side limit, not a build result: retry once, visibly.
+          bash tools/retry-on-429.sh sdkmanager 'platforms;android-35' 'build-tools;35.0.0' > gate.log 2>&1
+          sdkmanager_code=$?
+          bash tools/retry-on-429.sh gradle --no-daemon --no-build-cache --console=plain \
+            :domain:test :designsystem:assembleDebug :ui:assembleDebug :ui:lintDebug :ui:testDebugUnitTest \
+            >> gate.log 2>&1
+          gradle_code=$?
+          echo "sdkmanager exit=$sdkmanager_code gradle exit=$gradle_code" >> gate.log
+          cat gate.log | tee -a line-b-gate.txt
+          exit "$gradle_code"
+      - name: "Dependency gate: :ui must not see :protocol"
+        shell: bash
+        run: |
+          set -uo pipefail
+          bash tools/retry-on-429.sh gradle --no-daemon --console=plain \
+            --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate > gate.log 2>&1
+          code=$?
+          echo "dependency-gate exit=$code" >> gate.log
+          cat gate.log | tee -a line-b-gate.txt
+          exit "$code"
+      # 督查's rebuttal, run where Gradle exists: the gate must go red when :domain
+      # exposes :protocol with `api`, and green again once it is `implementation`.
+      - name: Dependency gate counter-proof
+        shell: bash
+        run: |
+          set -uo pipefail
+          gate() {
+            bash tools/retry-on-429.sh gradle --no-daemon --console=plain \
+              --init-script ci/gate-ui-protocol.init.gradle.kts :ui:dependencyGate 2>&1
+          }
+          cp domain/build.gradle.kts /tmp/domain.build.gradle.kts
+          restore() { cp /tmp/domain.build.gradle.kts domain/build.gradle.kts; }
+          trap restore EXIT
+
+          if ! gate > gate-baseline.log 2>&1; then
+            echo 'GATE_WRONG: red on a correct design'
+            cat gate-baseline.log >> line-b-gate.txt
+            exit 1
+          fi
+          grep -E 'UI_PROTOCOL_(CLEAN|RUNTIME)' gate-baseline.log >> line-b-gate.txt
+          echo 'GATE_GREEN_BASELINE' | tee -a line-b-gate.txt
+
+          sed -i 's/^plugins {/plugins {\n    `java-library`/' domain/build.gradle.kts
+          sed -i 's/implementation(project(":protocol"))/api(project(":protocol"))/' domain/build.gradle.kts
+          grep -q 'api(project(":protocol"))' domain/build.gradle.kts || { echo 'GATE_SETUP: api not injected'; exit 1; }
+          # Only the gate's own message counts as the expected red: a broken build must not
+          # be recorded as "the gate worked".
+          set +e
+          output=$(gate)
+          red=$?
+          set -e
+          if [ "$red" -eq 0 ]; then
+            echo 'GATE_WRONG: stayed green with api, the gate proves nothing'
+            exit 1
+          fi
+          if ! printf '%s\n' "$output" | grep -q 'UI_PROTOCOL_LEAK config='; then
+            echo 'GATE_WRONG: red for a reason other than UI_PROTOCOL_LEAK'
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          printf '%s\n' "$output" | grep 'UI_PROTOCOL_LEAK config=' >> line-b-gate.txt
+          echo "dependency-gate-with-api exit=$red" >> line-b-gate.txt
+          echo 'GATE_RED_WITH_API' | tee -a line-b-gate.txt
+
+          # 督查's gap: the restored gate's own output has to reach the transcript, otherwise the
+          # reader only sees a control-flow marker. Capture first, tee second: piping straight into
+          # tee would hand the exit code to tee and turn this gate permanently green.
+          restore
+          set +e
+          restored=$(gate)
+          restored_code=$?
+          set -e
+          printf '%s\n' "$restored" | tee -a line-b-gate.txt
+          echo "dependency-gate-restored exit=$restored_code" >> line-b-gate.txt
+          if [ "$restored_code" -ne 0 ]; then echo 'GATE_WRONG: not green after restore'; exit 1; fi
+          echo 'GATE_GREEN_RESTORED' | tee -a line-b-gate.txt
+
+      - name: Publish the gate transcript to evidence/line-b-gate
+        if: always()
+        shell: bash
+        env:
+          GH_WRITE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          [ -f line-b-gate.txt ] || echo "no transcript produced" > line-b-gate.txt
+          git checkout -B evidence/line-b-gate
+          mkdir -p evidence
+          cp line-b-gate.txt "evidence/${{ github.run_id }}-line-b-gate.txt"
+          git add -f "evidence/${{ github.run_id }}-line-b-gate.txt"
+          git commit -m "evidence: line B gate for run ${{ github.run_id }}" || true
+          # token 只经 extraheader 走一次，不进 remote URL、不留在 config 里
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
+          if git push --force origin HEAD:refs/heads/evidence/line-b-gate; then
+            echo "published evidence/line-b-gate"
+          else
+            echo "::warning::could not publish evidence/line-b-gate (contents: write 被仓库策略限制)"
+          fi
+          git config --local --unset-all http.https://github.com/.extraheader || true

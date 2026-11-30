@@ -4,6 +4,7 @@ No model, no emulator, no credential: every trace here is synthetic, so this run
 """
 
 from pathlib import Path
+import hashlib
 import importlib
 import json
 import sys
@@ -19,7 +20,7 @@ REPLAY_REQUESTED = 10_000
 REPLAY_APPLIED = 15_000
 GENERATION = 1
 A1 = [(0, "Reading"), (1, " the file.")]
-A2 = [(0, " Done.")]
+A2 = [(0, " Do"), (1, "ne.")]
 TURN_ENDED = 70_000
 
 
@@ -98,7 +99,8 @@ def build(active=True, second=False, step1=None, step2=None, start_at=12_000):
         "role": "tool", "toolCallId": "c1", "content": [{"type": "text", "text": MARKER}]}}, 50_000))
     if second:
         rows.append(start("a2", 52_000, step=2))
-        rows.append(chunk(0, " Done.", 55_000, attempt="a2"))
+        rows.append(chunk(0, " Do", 55_000, attempt="a2"))
+        rows.append(chunk(1, "ne.", 55_500, attempt="a2"))
     rows.append(event(4, "assistant/message", message(1, step1 if step1 is not None else joined_text(A1)), 60_000))
     if second:
         rows.append(event(5, "assistant/message", message(2, step2 if step2 is not None else joined_text(A2)), 61_000))
@@ -106,12 +108,32 @@ def build(active=True, second=False, step1=None, step2=None, start_at=12_000):
     return rows
 
 
+def attempt_text(attempt, index):
+    """This attempt's own streamed text through index."""
+    return "".join(text for at, text in (A1 if attempt == "a1" else A2) if at <= index)
+
+
+def screen_text_at(attempt, index):
+    """Everything the screen shows as prose: earlier attempts whole, then this attempt ahead."""
+    if attempt == "a1":
+        return attempt_text("a1", index)
+    return attempt_text("a1", 10 ** 9) + attempt_text("a2", index)
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def draw(attempt, index, at_nanos, generation=GENERATION, applied=REPLAY_APPLIED,
-         session=SESSION, characters=None):
+         session=SESSION, characters=None, digest=None):
     chars = screen_text(attempt, index) if characters is None else characters
+    if digest is None:
+        # The length names a real prefix; the digest is that prefix unless a case says otherwise.
+        matched = [at for at, _ in (A1 if attempt == "a1" else A2) if screen_text(attempt, at) == chars]
+        digest = sha(screen_text_at(attempt, matched[0])) if matched else sha("")
     payload = {"sessionId": session, "turn": 1, "attemptId": attempt, "index": index, "liveDeltas": 1,
-               "assistantCharacters": chars, "characters": chars + 20, "generation": generation,
-               "appliedAtNanos": applied, "atNanos": at_nanos}
+               "assistantCharacters": chars, "assistantTextSha256": digest, "characters": chars + 20,
+               "generation": generation, "appliedAtNanos": applied, "atNanos": at_nanos}
     return f"I/AoyuonLive( 101): DRAW {json.dumps(payload)}"
 
 
@@ -187,7 +209,7 @@ def main():
         expect_pass(root, "two_valid_draws_then_real_tool_then_extra_draw",
                     joined(stages(), build(second=True), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000),
-                               draw("a2", 0, 56_000)], text_deltas=3))
+                               draw("a2", 0, 56_000), draw("a2", 1, 57_000)], text_deltas=4))
         print("two_valid_draws_then_real_tool_then_extra_draw: expected=PASS observed=PASS")
 
         expect_pass(root, "two_valid_draws_then_extra_post_end_draw",
@@ -196,18 +218,29 @@ def main():
         print("two_valid_draws_then_extra_post_end_draw: expected=PASS observed=PASS")
 
         # 增量必须与它那一步提交的正文绑死。
-        late = [snapshot(), chunk(0, "Read", 18_000), chunk(1, "ing", 18_500),
-                chunk(2, " the file.", 19_000)] + build()[3:]
+        letters = list("abcdefghijklmnopqrst")
+        alone = "".join(letters)
+        stream = ([snapshot()] + [chunk(at, letter, 18_000 + at) for at, letter in enumerate(letters)]
+                  + build(step1=alone)[3:])
+        late_draws = [draw("a1", at, 20_000 + at, characters=at + 2, digest=sha(alone[:at + 2]))
+                      for at in range(9)]
+        late_draws.append(draw("a1", 19, 20_100, characters=20, digest=sha(alone)))
         expect_pass(root, "draw_recorded_one_chunk_late",
-                    joined(stages(), late, [replay_row()]),
-                    log_lines([draw("a1", 0, 20_000, characters=7),
-                               draw("a1", 2, 30_000, characters=17)], text_deltas=3))
+                    joined(stages(), stream, [replay_row()]),
+                    log_lines(late_draws, text_deltas=20))
         print("draw_recorded_one_chunk_late: expected=PASS observed=PASS")
+
+        expect_fail(root, "too_few_draws_for_the_stream",
+                    joined(stages(), stream, [replay_row()]),
+                    log_lines([draw("a1", 0, 20_000, characters=2, digest=sha(alone[:2])),
+                               draw("a1", 19, 30_000, characters=20, digest=sha(alone))], text_deltas=20),
+                    ["counted draws for 20 deltas"])
+        print("too_few_draws_for_the_stream: expected=REJECT observed=REJECT")
 
         expect_pass(root, "streamed_text_matches_committed_message",
                     joined(stages(), build(second=True), [replay_row()]),
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000),
-                               draw("a2", 0, 56_000)], text_deltas=3))
+                               draw("a2", 0, 56_000), draw("a2", 1, 57_000)], text_deltas=4))
         print("streamed_text_matches_committed_message: expected=PASS observed=PASS")
 
         expect_fail(root, "message_with_text_that_never_streamed",
@@ -227,6 +260,13 @@ def main():
                     log_lines([draw("a1", 0, 20_000), draw("a1", 1, 30_000, characters=10)]),
                     ["is not a real prefix of its streamed text"])
         print("draw_characters_not_matching_delta_length: expected=REJECT observed=REJECT")
+
+        expect_fail(root, "digest_from_different_text_of_same_length",
+                    joined(stages(), build(), [replay_row()]),
+                    log_lines([draw("a1", 0, 20_000),
+                               draw("a1", 1, 30_000, digest=sha("Reading the fiLe"))]),
+                    ["assistantTextSha256 does not match the streamed text at its length"])
+        print("digest_from_different_text_of_same_length: expected=REJECT observed=REJECT")
 
         expect_fail(root, "foreign_session_draw",
                     joined(stages(), build(), [replay_row()]),
@@ -259,7 +299,7 @@ def main():
 
         expect_fail(root, "one_draw_per_attempt_cannot_be_combined",
                     joined(stages(), build(second=True), [replay_row()]),
-                    log_lines([draw("a1", 0, 20_000), draw("a2", 0, 56_000)], text_deltas=3),
+                    log_lines([draw("a1", 0, 20_000), draw("a2", 0, 56_000)], text_deltas=4),
                     ["Fewer than two counted live draws in one attempt"])
         print("one_draw_per_attempt_cannot_be_combined: expected=REJECT observed=REJECT")
 
