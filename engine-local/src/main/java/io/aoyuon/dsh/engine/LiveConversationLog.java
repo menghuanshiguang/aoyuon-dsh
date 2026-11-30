@@ -1,6 +1,8 @@
 package io.aoyuon.dsh.engine;
 
 import android.util.Log;
+import io.aoyuon.dsh.domain.DisplayEntry;
+import io.aoyuon.dsh.domain.DisplayReplay;
 import io.aoyuon.dsh.domain.LiveConversationObserver;
 import io.aoyuon.dsh.domain.LiveTextDelta;
 import java.io.BufferedWriter;
@@ -14,12 +16,17 @@ import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Saves exact received frame text (not an artificial replay) in the private cache. */
+/** Saves exact received frame text (not a replay) in the private cache and forwards rows to the UI. */
 final class LiveConversationLog implements LiveConversationObserver, Closeable {
+    private final Consumer<DisplayReplay> replay;
+    private final Consumer<DisplayEntry> entry;
     private final Consumer<LiveTextDelta> text;
     private final BufferedWriter output;
 
-    LiveConversationLog(File file, Consumer<LiveTextDelta> text) throws IOException {
+    LiveConversationLog(File file, Consumer<DisplayReplay> replay, Consumer<DisplayEntry> entry,
+                        Consumer<LiveTextDelta> text) throws IOException {
+        this.replay = replay;
+        this.entry = entry;
         this.text = text;
         output = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8));
     }
@@ -33,15 +40,25 @@ final class LiveConversationLog implements LiveConversationObserver, Closeable {
         append("wire", sessionId, receivedNanos, "wire", wire);
     }
 
+    @Override public void onReplay(DisplayReplay value) {
+        append("replay", "", System.nanoTime(), "rows", Integer.toString(value.getEntries().size()));
+        replay.accept(value);
+    }
+
+    @Override public void onEntry(DisplayEntry value) {
+        append("entry", "", System.nanoTime(), "id", value.getId());
+        entry.accept(value);
+    }
+
     @Override public void onText(LiveTextDelta delta) {
         text.accept(delta);
     }
 
     private void append(String kind, String sessionId, long atNanos, String key, String value) {
         try {
-            JSONObject entry = new JSONObject().put("kind", kind).put("sessionId", sessionId)
+            JSONObject row = new JSONObject().put("kind", kind).put("sessionId", sessionId)
                     .put("atNanos", atNanos).put(key, value);
-            output.write(entry.toString());
+            output.write(row.toString());
             output.newLine();
             output.flush();
         } catch (IOException | JSONException failure) {

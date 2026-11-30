@@ -17,6 +17,14 @@ import kotlinx.serialization.json.intOrNull
 interface LiveConversationObserver {
     fun onStage(sessionId: String, operation: String)
     fun onFrame(sessionId: String, receivedNanos: Long, wire: String)
+
+    /** Clear the preview and rebuild it from these rows; the UI never reads Session events itself. */
+    fun onReplay(replay: DisplayReplay)
+
+    /** Append or replace one row by its stable id. */
+    fun onEntry(entry: DisplayEntry)
+
+    /** Live model text received after the replay baseline. */
     fun onText(delta: LiveTextDelta)
 }
 
@@ -64,6 +72,7 @@ internal class LiveConversation(
         )))
         if (!receipt.accepted) throw IOException("Prompt was not accepted")
         observer.onStage(id, "session/prompt accepted")
+        observer.onEntry(DisplayEntry.User("user:$id", System.currentTimeMillis(), PROMPT))
 
         val follow = SessionFollowContract.RequestValue(
             address = SessionFollowContract.RequestValueAddress.AsSession(
@@ -105,16 +114,25 @@ internal class LiveConversation(
 }
 
 internal class TurnEvidence(private val session: String, private val observer: LiveConversationObserver) {
-    private var turn: Int? = null
+    private val entries = LinkedHashMap<String, DisplayEntry>()
+    private val liveText = StringBuilder()
     private val attempts = mutableSetOf<String>()
     private val readCalls = mutableSetOf<String>()
+    private val baselineIndex = mutableMapOf<String, Int>()
+    private var turn: Int? = null
     private var lastSeq = -1
     private var textDeltas = 0
     private var readWorked = false
     private var actualModel = false
+    private var liveAttempt: String? = null
+    private var replaying = false
 
-    /** Account for the gap between prompt admission and the first follow response, without replaying text as live. */
+    /**
+     * Replay semantics: the opening snapshot rebuilds the visible history and then the preview is
+     * replaced, so only chunks past [baselineIndex] count as live. Nothing here is a live delta.
+     */
     fun openSnapshot(packet: MuxPacket, snapshot: JsonObject) {
+        replaying = true
         var recorded = false
         fun recordOpening() {
             if (!recorded) record(packet)
@@ -123,19 +141,42 @@ internal class TurnEvidence(private val session: String, private val observer: L
         val records = snapshot["records"] as? JsonArray ?: throw IOException("Missing Session snapshot records")
         for (entry in records) {
             val event = (entry as? JsonObject)?.obj("event") ?: throw IOException("Invalid Session snapshot record")
-            when (event.string("type")) {
-                "turn/start", "assistant/message", "tool/call", "tool/result", "turn/end" -> recordOpening()
-            }
             if (event.string("type") == "turn/end") throw IOException("Turn already ended before live follow")
+            if (event.string("type") in DURABLE) recordOpening()
             event(packet, event, originLive = false)
         }
         snapshot.obj("assistantStream")?.obj("activeAttempt")?.let { attempt ->
             val id = attempt.string("attemptId")
-            if (id != null && attempt.int("turn") == turn) {
+            val next = attempt.int("nextIndex")
+            if (id != null && next != null && attempt.int("turn") == turn) {
                 attempts += id
+                baselineIndex[id] = next
+                liveAttempt = id
+                // The accumulated prefix is history, not a live increment; replay it as text.
+                val prefix = attempt["stream"] as? JsonArray ?: JsonArray(emptyList())
+                liveText.setLength(0)
+                for (record in prefix) {
+                    val value = record as? JsonObject ?: continue
+                    when (value.string("type")) {
+                        "chunk" -> {
+                            val chunk = value.obj("chunk") ?: continue
+                            if (chunk.string("type") == "text-delta") liveText.append(chunk.string("text") ?: "")
+                        }
+                        "text-chunks" -> (value["texts"] as? JsonArray)?.forEach {
+                            liveText.append((it as? JsonPrimitive)?.content ?: "")
+                        }
+                    }
+                }
                 recordOpening()
             }
         }
+        liveAttempt?.let { id ->
+            if (liveText.isNotEmpty()) {
+                put(DisplayEntry.AssistantText(id, System.currentTimeMillis(), liveText.toString(), live = true))
+            }
+        }
+        replaying = false
+        observer.onReplay(DisplayReplay(entries.values.toList(), completed = false))
     }
 
     fun accept(packet: MuxPacket, item: JsonObject): LiveConversationResult? {
@@ -153,9 +194,11 @@ internal class TurnEvidence(private val session: String, private val observer: L
         lastSeq = seq
         val type = event.string("type")
         val data = event.obj("data") ?: return null
+        val time = event["time"]?.toString()?.toLongOrNull() ?: System.currentTimeMillis()
         if (type == "turn/start") {
             if (turn != null) throw IOException("Unexpected second turn")
             turn = data.int("turn") ?: throw IOException("Missing turn number")
+            putIfLive(originLive, DisplayEntry.Status("turn:$type:$seq", time, "turn started"))
             recordEvent()
             return null
         }
@@ -163,28 +206,41 @@ internal class TurnEvidence(private val session: String, private val observer: L
         if (active != data.int("turn")) return null
         when (type) {
             "assistant/message" -> {
-                val src = data.obj("message")?.obj("source")
-                actualModel = actualModel || (src != null && src.string("provider") == LiveConversation.PROVIDER &&
-                    src.string("model") == LiveConversation.MODEL)
+                val source = data.obj("message")?.obj("source")
+                actualModel = actualModel || (source != null &&
+                    source.string("provider") == LiveConversation.PROVIDER &&
+                    source.string("model") == LiveConversation.MODEL)
+                val text = data.obj("message")?.let(::assistantText).orEmpty()
+                val attempt = liveAttempt
+                if (attempt != null && text.isNotEmpty()) {
+                    put(DisplayEntry.AssistantText(attempt, time, text, live = false))
+                }
+                putIfLive(originLive, DisplayEntry.Status("message:$seq", time, "assistant replied"))
                 recordEvent()
             }
             "tool/call" -> {
-                if (data.string("name") == "read") {
-                    val args = data.string("arguments")?.let { Json.parseToJsonElement(it) as? JsonObject }
-                    if (args?.string("file_path") == LiveConversation.FILE) {
-                        data.string("callId")?.let(readCalls::add)
-                    }
+                val name = data.string("name").orEmpty()
+                val callId = data.string("callId")
+                val detail = data.string("arguments")?.let { raw ->
+                    (Json.parseToJsonElement(raw) as? JsonObject)?.string("file_path")
                 }
+                if (name == "read" && detail == LiveConversation.FILE && callId != null) readCalls += callId
+                if (callId != null) put(DisplayEntry.Tool(callId, time, name, detail, done = false, failed = false))
                 recordEvent()
             }
             "tool/result" -> {
                 val message = data.obj("message")
                 val callId = message?.string("toolCallId")
-                if (message != null && callId != null && callId in readCalls && message["isError"] != JsonPrimitive(true)) {
+                val failed = message?.get("isError") == JsonPrimitive(true)
+                if (message != null && callId != null && callId in readCalls && !failed) {
                     val contents = message["content"] as? JsonArray
                     readWorked = readWorked || contents.orEmpty().any { block ->
                         (block as? JsonObject)?.string("text")?.contains(FIXTURE_MARKER) == true
                     }
+                }
+                if (callId != null) {
+                    val previous = entries[callId] as? DisplayEntry.Tool
+                    put(DisplayEntry.Tool(callId, time, previous?.name ?: "tool", previous?.detail, done = true, failed = failed))
                 }
                 recordEvent()
             }
@@ -197,6 +253,7 @@ internal class TurnEvidence(private val session: String, private val observer: L
                     throw IOException(if (code == null) "Turn did not complete" else "Turn failed: $code")
                 }
                 if (!actualModel || !readWorked || textDeltas < 2) throw IOException("Incomplete live model/tool evidence")
+                putIfLive(originLive, DisplayEntry.Status("turn:end:$seq", time, "turn completed"))
                 return LiveConversationResult(session, active, textDeltas)
             }
         }
@@ -206,25 +263,59 @@ internal class TurnEvidence(private val session: String, private val observer: L
     private fun assistant(packet: MuxPacket, frame: JsonObject) {
         val active = turn ?: return
         val id = frame.string("attemptId") ?: return
-        if (frame.string("type") == "start" && frame.int("turn") == active) {
-            attempts += id
-            record(packet)
-            return
+        when (frame.string("type")) {
+            "start" -> {
+                if (frame.int("turn") != active) return
+                attempts += id
+                liveAttempt = id
+                baselineIndex.putIfAbsent(id, 0)
+                record(packet)
+            }
+            "chunk" -> {
+                if (id !in attempts) return
+                val chunk = frame.obj("chunk") ?: return
+                if (chunk.string("type") != "text-delta") return
+                val text = chunk.string("text")?.takeIf(String::isNotEmpty) ?: return
+                val index = frame.int("index") ?: throw IOException("Missing assistant chunk index")
+                // Anything below the replay cut was already rebuilt from the baseline.
+                if (index < (baselineIndex[id] ?: 0)) return
+                record(packet)
+                textDeltas++
+                liveText.append(text)
+                put(DisplayEntry.AssistantText(id, System.currentTimeMillis(), liveText.toString(), live = true))
+                observer.onText(LiveTextDelta(session, active, id, index, text))
+            }
+            "end" -> {
+                val outcome = frame.obj("outcome")
+                if (outcome?.string("kind") == "committed") record(packet)
+            }
         }
-        if (id !in attempts || frame.string("type") != "chunk") return
-        val chunk = frame.obj("chunk") ?: return
-        if (chunk.string("type") != "text-delta") return
-        val text = chunk.string("text")?.takeIf(String::isNotEmpty) ?: return
-        val index = frame.int("index") ?: throw IOException("Missing assistant chunk index")
-        record(packet)
-        textDeltas++
-        observer.onText(LiveTextDelta(session, active, id, index, text))
+    }
+
+    private fun put(entry: DisplayEntry) {
+        entries[entry.id] = entry
+        // A replay publishes the whole rebuilt list once instead of row-by-row.
+        if (!replaying) observer.onEntry(entry)
+    }
+
+    private fun putIfLive(originLive: Boolean, entry: DisplayEntry) {
+        if (originLive) put(entry)
     }
 
     private fun record(packet: MuxPacket) = observer.onFrame(session, packet.receivedNanos, packet.text)
 
     private companion object {
+        val DURABLE = setOf("turn/start", "assistant/message", "tool/call", "tool/result", "turn/end")
         val FIXTURE_MARKER = Regex("AOYUON_M1_FIXTURE=[0-9a-f]{24}")
+    }
+}
+
+/** Flatten one assistant message into display text, ignoring non-text blocks. */
+private fun assistantText(message: JsonObject): String {
+    val content = message["content"] as? JsonArray ?: return ""
+    return content.joinToString("") { block ->
+        val value = block as? JsonObject ?: return@joinToString ""
+        if (value.string("type") == "text") value.string("text").orEmpty() else ""
     }
 }
 

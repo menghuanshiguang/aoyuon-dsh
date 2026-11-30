@@ -135,10 +135,14 @@ public final class EngineActivity extends Activity {
     private void runLive(LocalEngineConnection opened) {
         updateStatus("正在运行真实模型对话");
         File evidence = new File(getCacheDir(), "m1-live-turn.ndjson");
-        try (LiveConversationLog log = new LiveConversationLog(evidence, delta -> runOnUiThread(() -> {
-            transcript.appendDelta(delta);
-            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
-        }))) {
+        try (LiveConversationLog log = new LiveConversationLog(
+                evidence,
+                replay -> runOnUiThread(() -> transcript.applyReplay(replay)),
+                entry -> runOnUiThread(() -> transcript.upsert(entry)),
+                delta -> runOnUiThread(() -> {
+                    transcript.appendDelta(delta);
+                    scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+                }))) {
             LiveConversationResult result = opened.runLiveConversation(log);
             String summary = "sessionId=" + result.getSessionId() + " turn=" + result.getTurn()
                     + " textDeltas=" + result.getTextDeltas();

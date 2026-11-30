@@ -60,6 +60,8 @@ jobs:
           for script in tools/prepare-node-mobile.sh tools/prepare-dsh-android-addon.sh tools/prepare-dsh-engine.sh tools/verify-node-mobile-android.sh; do
             bash -n "$script"
           done
+          python3 -c 'import ast,pathlib; [ast.parse(pathlib.Path(p).read_text()) for p in ("tools/run-android-live-conversation.py","tools/verify-android-live-evidence.py","tools/self-check-live-evidence.py")]'
+          python3 -u tools/self-check-live-evidence.py | tail -1
           npm install --global --no-audit --no-fund pnpm@11.28.5
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
