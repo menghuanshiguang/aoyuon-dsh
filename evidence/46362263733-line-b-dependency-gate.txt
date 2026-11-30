@@ -1,0 +1,31 @@
+run=46362263733 line=B dependency gate
+输入: tools/acceptance/fixtures/deps/compile-pass.txt
+模块: :ui  配置: debugCompileClasspath
+直接依赖 2 个: [':designsystem', ':domain']
+图中的工程依赖 2 个: [':designsystem', ':domain']
+VERDICT 通过：:ui 的依赖图里没有 :protocol（rule=any）
+compile-pass any exit=0 expected=0
+输入: tools/acceptance/fixtures/deps/compile-fail.txt
+模块: :ui  配置: debugCompileClasspath
+直接依赖 2 个: [':designsystem', ':domain']
+图中的工程依赖 3 个: [':designsystem', ':domain', ':protocol']
+VERDICT 不通过：:ui 的依赖图里出现 [':protocol']（rule=any）
+compile-fail any exit=1 expected=1
+输入: tools/acceptance/fixtures/deps/runtime-transitive.txt
+模块: :ui  配置: debugRuntimeClasspath
+直接依赖 2 个: [':designsystem', ':domain']
+图中的工程依赖 3 个: [':designsystem', ':domain', ':protocol']
+VERDICT 通过：:ui 的直接依赖里没有 :protocol（rule=direct）
+runtime-transitive direct exit=0 expected=0
+输入: tools/acceptance/fixtures/deps/runtime-transitive.txt
+模块: :ui  配置: debugRuntimeClasspath
+直接依赖 2 个: [':designsystem', ':domain']
+图中的工程依赖 3 个: [':designsystem', ':domain', ':protocol']
+VERDICT 不通过：:ui 的依赖图里出现 [':protocol']（rule=any）
+runtime-transitive any exit=1 expected=1
+输入: tools/acceptance/fixtures/deps/wrong-module.txt
+模块: :app  配置: debugCompileClasspath
+直接依赖 2 个: [':domain', ':ui']
+图中的工程依赖 2 个: [':domain', ':ui']
+VERDICT 不通过：输出不是 :ui 的依赖图（找不到 `Project ':ui'` 段）
+wrong-module any exit=1 expected=1
