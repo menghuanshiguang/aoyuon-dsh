@@ -18,6 +18,8 @@ for arch in x64 arm64; do
 done
 # Android has no prebuilt node-addon-system: route its flock to a process-local lock.
 node tools/patch-android-flock.mjs "$work/node_modules"
+# Android also rejects link(2); the session store publishes by exclusive copy instead.
+node tools/patch-android-link.mjs "$work/node_modules" "$work/.aoyuon-upstream"
 cp -- engine-local/generated/dsh-android-addon/upstream/LICENSE "$work/require-builtin-LICENSE"
 cp -- tools/export-descriptors.mjs "$work/"
 mkdir -p "$output"
