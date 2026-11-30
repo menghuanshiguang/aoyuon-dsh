@@ -1,0 +1,72 @@
+name: M1 live conversation
+
+# Manual only. This is the only workflow that touches a model credential, and the
+# credential is injected into the final step alone. Normal pushes never see it.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type RUN-LIVE to spend one real model turn'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: ${{ inputs.confirmation == 'RUN-LIVE' }}
+    runs-on: ubuntu-24.04
+    environment: aoyuon-m1-live
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-aoyuon-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
+      - name: Build the same APK as the smoke job
+        shell: bash
+        run: |
+          npm install --global --no-audit --no-fund pnpm@11.28.5
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          bash tools/prepare-node-mobile.sh
+          bash tools/prepare-dsh-android-addon.sh
+          bash tools/prepare-dsh-engine.sh
+          gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug
+      - name: Run one real conversation on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          AOYUON_M1_DEEPSEEK_API_KEY: ${{ secrets.AOYUON_M1_DEEPSEEK_API_KEY }}
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            test -n "${AOYUON_M1_DEEPSEEK_API_KEY:-}" || { echo 'Missing AOYUON_M1_DEEPSEEK_API_KEY in environment aoyuon-m1-live'; exit 1; }
+            adb install -r engine-local/build/outputs/apk/debug/engine-local-debug.apk
+            python3 -u tools/run-android-live-conversation.py
+            python3 -u tools/verify-android-live-evidence.py engine-local/build/live-evidence
+      - name: Upload the raw conversation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-live-evidence
+          path: engine-local/build/live-evidence/
