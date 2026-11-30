@@ -1,0 +1,75 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :engine-local:preBuild UP-TO-DATE
+> Task :engine-local:preDebugBuild UP-TO-DATE
+> Task :engine-local:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :protocol:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :protocol:generateProtocol
+{
+  methods: 224,
+  uniqueIdentifiers: 224,
+  kotlinFiles: 226,
+  methodsWithOwnFile: 224,
+  models: 1022,
+  opaqueResults: 68,
+  missingParameterSchemas: 1,
+  unconstrainedParameters: 1
+}
+File list: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/kotlin-files.txt
+Method map: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/method-map.json
+
+> Task :domain:processResources NO-SOURCE
+> Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :designsystem:preBuild UP-TO-DATE
+> Task :designsystem:preDebugBuild UP-TO-DATE
+> Task :designsystem:generateDebugResValues
+> Task :designsystem:generateDebugResources
+> Task :designsystem:packageDebugResources
+> Task :designsystem:javaPreCompileDebug
+> Task :engine-local:generateDebugBuildConfig
+> Task :engine-local:javaPreCompileDebug
+> Task :designsystem:parseDebugLocalResources
+> Task :designsystem:compileDebugLibraryResources
+> Task :ui:preBuild UP-TO-DATE
+> Task :ui:preDebugBuild UP-TO-DATE
+> Task :designsystem:writeDebugAarMetadata
+> Task :ui:writeDebugAarMetadata
+> Task :engine-local:generateDebugResValues
+> Task :designsystem:generateDebugRFile
+> Task :engine-local:checkDebugAarMetadata FAILED
+> Task :protocol:compileKotlin
+> Task :designsystem:compileDebugKotlin
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796037980189.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':engine-local:checkDebugAarMetadata'.
+> A failure occurred while executing com.android.build.gradle.internal.tasks.CheckAarMetadataWorkAction
+   > An issue was found when checking AAR metadata:
+     
+       1.  Dependency 'io.github.kyant0:shapes-android:1.2.0' requires libraries and applications that
+           depend on it to compile against version 36 or later of the
+           Android APIs.
+     
+           :engine-local is currently compiled against android-35.
+     
+           Recommended action: Update this project to use a newer compileSdk
+           of at least 36, for example 36.
+     
+           Note that updating a library or application's compileSdk (which
+           allows newer APIs to be used) can be done separately from updating
+           targetSdk (which opts the app in to new runtime behavior) and
+           minSdk (which determines which devices the app can be installed
+           on).
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 51s
+16 actionable tasks: 16 executed
