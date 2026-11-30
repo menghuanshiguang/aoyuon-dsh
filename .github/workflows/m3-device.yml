@@ -108,6 +108,12 @@ jobs:
             :ui:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
 
+      # docs/14 §3.3: the gate proves itself in one transcript — injected literal is red, restored
+      # tree is green, and an eighth spacing step inside AoyuonDimens is red too.
+      - name: Prove the spacing gate
+        shell: bash
+        run: bash tools/spacing-gate.sh
+
       # Job logs on a public repository are not readable by anonymous readers (403 for the log
       # endpoint), so a red build would otherwise be a screenshot someone has to relay. The log goes
       # to its own branch, so it never fights the device job over evidence/m3-device.

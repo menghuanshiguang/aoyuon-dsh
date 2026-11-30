@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -25,9 +24,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextStyle
 import io.aoyuon.dsh.designsystem.GlassBackdropLayer
+import io.aoyuon.dsh.designsystem.AoyuonDimens
+import io.aoyuon.dsh.designsystem.AoyuonType
 import io.aoyuon.dsh.designsystem.GlassBar
+import io.aoyuon.dsh.designsystem.GlassButton
 import io.aoyuon.dsh.designsystem.GlassSurface
 import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
 import io.aoyuon.dsh.domain.SessionSummary
@@ -68,8 +70,13 @@ fun SessionScreen(sessions: List<SessionSummary>, status: String = "", modifier:
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(scroll)
-                    .padding(start = 20.dp, end = 20.dp, top = 156.dp, bottom = 140.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(
+                        start = AoyuonDimens.Spacing.lg,
+                        end = AoyuonDimens.Spacing.lg,
+                        top = AoyuonDimens.Spacing.xxl * 3,
+                        bottom = AoyuonDimens.Spacing.xxl * 3,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.sm),
             ) {
                 if (sessions.isEmpty()) {
                     SessionRow(title = "还没有会话", detail = "")
@@ -87,19 +94,26 @@ fun SessionScreen(sessions: List<SessionSummary>, status: String = "", modifier:
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(AoyuonDimens.Spacing.lg),
         ) {
-            Column(Modifier.padding(18.dp)) {
+            Column(Modifier.padding(AoyuonDimens.Spacing.md)) {
                 Text(
                     text = "LiquidGlass 已接入",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = TextStyle(fontSize = AoyuonType.label),
                     color = Color.White,
                 )
                 Text(
                     text = status.ifEmpty { "本页只经 :domain 取数" },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = TextStyle(fontSize = AoyuonType.caption),
                     color = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+                )
+                // A real P0 component on the page, not only in preview: it samples the same layer.
+                GlassButton(
+                    backdrop = backdrop,
+                    label = "刷新",
+                    onClick = {},
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm),
                 )
             }
         }
@@ -120,22 +134,26 @@ fun SessionScreen(sessions: List<SessionSummary>, status: String = "", modifier:
  */
 @Composable
 private fun SessionRow(title: String, detail: String) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(AoyuonDimens.Radius.lg)
     Box(
         Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(Color(0x2EFFFFFF))
-            .border(1.dp, Color(0x3DFFFFFF), shape)
+            .border(AoyuonDimens.Spacing.xxs / 4, Color(0x3DFFFFFF), shape)
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        Column(Modifier.padding(AoyuonDimens.Spacing.lg)) {
+            Text(
+                text = title,
+                style = TextStyle(fontSize = AoyuonType.body),
+                color = Color.White,
+            )
             if (detail.isNotEmpty()) {
                 Text(
                     text = detail,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = TextStyle(fontSize = AoyuonType.caption),
                     color = Color.White.copy(alpha = 0.70f),
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
                 )
             }
         }
@@ -169,8 +187,8 @@ private fun GlassWash() {
                     radius = size.minDimension * 0.45f,
                     center = Offset(size.width * 0.10f, size.height * 0.62f),
                 )
-                val bandHeight = 2.dp.toPx()
-                val step = 26.dp.toPx()
+                val bandHeight = (AoyuonDimens.Spacing.xxs / 2).toPx()
+                val step = AoyuonDimens.Spacing.lg.toPx()
                 var y = 0f
                 while (y < size.height) {
                     drawRect(
