@@ -72,6 +72,15 @@ jobs:
             adb install -r engine-local/build/outputs/apk/debug/engine-local-debug.apk
             python3 -u tools/run-android-live-conversation.py
             python3 -u tools/verify-android-live-evidence.py engine-local/build/live-evidence
+      - name: Record the evidence checksums
+        if: always()
+        shell: bash
+        run: |
+          directory=engine-local/build/live-evidence
+          if [ -d "$directory" ]; then ls -l "$directory"; fi
+          for file in turn.ndjson android.log; do
+            if [ -f "$directory/$file" ]; then sha256sum "$directory/$file"; else echo "missing: $directory/$file"; fi
+          done
       - name: Upload the raw conversation evidence
         if: always()
         uses: actions/upload-artifact@v4

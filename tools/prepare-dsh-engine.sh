@@ -16,9 +16,12 @@ for arch in x64 arm64; do
     cp -- engine-local/src/main/native-addon/index.cjs "$package_dir/index.cjs"
     printf '{"name":"%s","main":"index.cjs","license":"MIT"}\n' "$name" > "$package_dir/package.json"
 done
+# Android has no prebuilt node-addon-system: route its flock to a process-local lock.
+node tools/patch-android-flock.mjs "$work/node_modules"
+# Android also rejects link(2); the session store publishes by exclusive copy instead.
+node tools/patch-android-link.mjs "$work/node_modules" "$work/.aoyuon-upstream"
 cp -- engine-local/generated/dsh-android-addon/upstream/LICENSE "$work/require-builtin-LICENSE"
 cp -- tools/export-descriptors.mjs "$work/"
-node -e 'const fs = require("node:fs"); const { descriptorHash } = require("./protocol.json"); fs.writeFileSync(process.argv[1], JSON.stringify({ descriptorHash }));' "$work/expected-contract.json"
 mkdir -p "$output"
 # Java extracts files into app-private storage. Package sources as one archive.
 python3 - "$work" "$output/dsh-runtime.zip" <<'PY'
@@ -28,8 +31,7 @@ import sys
 
 root = Path(sys.argv[1])
 with ZipFile(sys.argv[2], "w", ZIP_DEFLATED, compresslevel=3) as archive:
-    for base in [root / "node_modules", root / "export-descriptors.mjs",
-                 root / "expected-contract.json", root / "require-builtin-LICENSE"]:
+    for base in [root / "node_modules", root / "export-descriptors.mjs", root / "require-builtin-LICENSE"]:
         candidates = sorted(base.rglob("*")) if base.is_dir() else [base]
         for path in candidates:
             relative = path.relative_to(root)

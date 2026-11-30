@@ -30,7 +30,8 @@ void logOutput(int reader) {
 }  // namespace
 
 extern "C" JNIEXPORT jint JNICALL
-Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring source, jstring state, jstring nativeDir) {
+Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring source, jstring state,
+                                                    jstring nativeDir, jint readyFd, jint modelPort, jstring modelNonce) {
     const char* path = env->GetStringUTFChars(source, nullptr);
     if (!path) return 1;
     const std::string entry(path);
@@ -43,6 +44,10 @@ Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring 
     if (!nativePath) return 1;
     const std::string libraryDir(nativePath);
     env->ReleaseStringUTFChars(nativeDir, nativePath);
+    const char* nonce = env->GetStringUTFChars(modelNonce, nullptr);
+    if (!nonce) return 1;
+    const std::string handoffNonce(nonce);
+    env->ReleaseStringUTFChars(modelNonce, nonce);
     if (started.exchange(true)) return 1;
 
     int output[2];
@@ -62,7 +67,16 @@ Java_io_aoyuon_dsh_engine_EngineActivity_startNode(JNIEnv* env, jclass, jstring 
     arguments.insert(arguments.end(), stateDir.c_str(), stateDir.c_str() + stateDir.size() + 1);
     const size_t libraryOffset = arguments.size();
     arguments.insert(arguments.end(), libraryDir.c_str(), libraryDir.c_str() + libraryDir.size() + 1);
+    const size_t readyOffset = arguments.size();
+    const std::string ready = std::to_string(readyFd);
+    arguments.insert(arguments.end(), ready.c_str(), ready.c_str() + ready.size() + 1);
+    const size_t modelPortOffset = arguments.size();
+    const std::string model = std::to_string(modelPort);
+    arguments.insert(arguments.end(), model.c_str(), model.c_str() + model.size() + 1);
+    const size_t modelNonceOffset = arguments.size();
+    arguments.insert(arguments.end(), handoffNonce.c_str(), handoffNonce.c_str() + handoffNonce.size() + 1);
     char* argv[] = {arguments.data(), arguments.data() + sizeof(name), arguments.data() + stateOffset,
-                    arguments.data() + libraryOffset, nullptr};
-    return node::Start(4, argv);
+                    arguments.data() + libraryOffset, arguments.data() + readyOffset,
+                    arguments.data() + modelPortOffset, arguments.data() + modelNonceOffset, nullptr};
+    return node::Start(7, argv);
 }

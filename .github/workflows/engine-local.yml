@@ -2,9 +2,14 @@ name: Android engine host
 
 on:
   push:
-    branches: [main]
+    branches: [main, m1-client-handshake, m1-live-conversation]
     paths:
       - 'engine-local/**'
+      - 'domain/**'
+      - 'protocol/**'
+      - 'tools/generate-kotlin.mjs'
+      - 'tools/contract-gaps.mjs'
+      - 'contract-gaps.json'
       - 'tools/prepare-node-mobile.sh'
       - 'tools/prepare-dsh-engine.sh'
       - 'tools/prepare-dsh-android-addon.sh'
@@ -13,6 +18,7 @@ on:
       - 'tools/export-descriptors.mjs'
       - 'protocol.json'
       - 'settings.gradle.kts'
+      - 'build.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/engine-local.yml'
   workflow_dispatch:
@@ -54,12 +60,15 @@ jobs:
           for script in tools/prepare-node-mobile.sh tools/prepare-dsh-android-addon.sh tools/prepare-dsh-engine.sh tools/verify-node-mobile-android.sh; do
             bash -n "$script"
           done
+          python3 -c 'import ast,pathlib; [ast.parse(pathlib.Path(p).read_text()) for p in ("tools/run-android-live-conversation.py","tools/verify-android-live-evidence.py","tools/self-check-live-evidence.py")]'
+          python3 -u tools/self-check-live-evidence.py | tail -1
           npm install --global --no-audit --no-fund pnpm@11.28.5
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           bash tools/prepare-node-mobile.sh
           bash tools/prepare-dsh-android-addon.sh
           bash tools/prepare-dsh-engine.sh
-          gradle --no-daemon --no-build-cache --console=plain :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
+          gradle --no-daemon --no-build-cache --console=plain \
+            :protocol:check :domain:test :engine-local:assembleDebug :engine-local:lintDebug :engine-local:testDebugUnitTest
       - name: Verify both native ABIs in the APK
         shell: bash
         run: |

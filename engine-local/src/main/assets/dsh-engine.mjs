@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,19 +12,21 @@ process.env.TMPDIR = join(state, 'tmp');
 process.chdir(state);
 console.log(`process.versions.node=${process.versions.node} platform=${process.platform} arch=${process.arch}`);
 
-async function probe(ctx, descriptorHash) {
+function publishLocalEndpoint(ctx, descriptorHash) {
   const server = ctx.get('webServer');
   const connection = ctx.get('connection');
   if (!server || !connection) throw new Error('DSH web services unavailable');
   const base = new URL(server.getOrigin());
-  if (base.hostname !== '127.0.0.1') throw new Error('DSH did not bind the requested loopback address');
+  if (base.hostname !== '127.0.0.1' || base.protocol !== 'http:' || !base.port) {
+    throw new Error('DSH did not bind the requested loopback address');
+  }
 
-  // Run DSH's ordinary authorization in-process. The launch URL never leaves
-  // this process and the credential is carried only in the Cookie header on the wire.
-  const connectUrl = connection.authenticatedUrl(new URL('/connect', base));
+  // Let DSH issue a normal operator cookie. Its launch URL stays in memory and
+  // is never sent over the network. The cookie goes through a private pipe only.
+  const connectUrl = new URL(connection.authenticatedUrl(new URL('/connect', base)));
   let status;
   let cookie;
-  connection.authorizeConnect({ method: 'GET', url: new URL(connectUrl).pathname + new URL(connectUrl).search,
+  connection.authorizeConnect({ method: 'GET', url: connectUrl.pathname + connectUrl.search,
     headers: { host: base.host } }, {
     writeHead(code, headers) {
       status = code;
@@ -31,40 +34,18 @@ async function probe(ctx, descriptorHash) {
     },
     end() {},
   });
-  if (status !== 302 || !cookie) throw new Error(`DSH operator admission failed (${status})`);
+  if (status !== 302 || !cookie) throw new Error('DSH operator admission failed');
 
-  const route = '/aoyuon/health';
-  const dispose = server.register({ kind: 'exact', name: 'aoyuon-health', path: route,
+  server.register({ kind: 'exact', name: 'aoyuon-health', path: '/aoyuon/health',
     handler(req, res) {
-      const rejection = connection.requestRejection(req);
-      res.writeHead(rejection ?? 200, { 'content-type': 'application/json' });
-      res.end(rejection ? '' : JSON.stringify({ descriptorHash }));
+      const rejection = connection.requestRejection(req) ?? (req.method === 'GET' ? 200 : 405);
+      res.writeHead(rejection, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(rejection === 200 ? JSON.stringify({ descriptorHash }) : undefined);
     },
   });
-  try {
-    const expected = JSON.parse(await readFile(join(root, 'expected-contract.json'), 'utf8'));
-    const health = await fetch(new URL(route, base), {
-      headers: { cookie }, signal: AbortSignal.timeout(5000),
-    });
-    if (health.status !== 200) throw new Error(`DSH health HTTP ${health.status}`);
-    if ((await health.json()).descriptorHash !== expected.descriptorHash) throw new Error('DSH descriptor hash mismatch');
-    console.log(`DSH health HTTP ${health.status} descriptorHash=${descriptorHash}`);
-
-    const { default: WebSocket } = await import('ws');
-    const mux = new URL('/api/remote.mux', base);
-    mux.protocol = 'ws:';
-    await new Promise((resolve, reject) => {
-      const socket = new WebSocket(mux, { headers: { cookie }, handshakeTimeout: 5000 });
-      socket.once('error', reject);
-      socket.once('open', () => {
-        console.log('DSH WebSocket upgrade accepted /api/remote.mux');
-        socket.close();
-        resolve();
-      });
-    });
-  } finally {
-    dispose();
-  }
+  const readyFd = Number(process.argv[4]);
+  if (!Number.isSafeInteger(readyFd) || readyFd < 3) throw new Error('Missing local endpoint pipe');
+  writeFileSync(readyFd, `${base.port}\n${cookie}\n`, 'utf8');
 }
 
 function verifyAndroidBinding(libraryDir) {
@@ -95,12 +76,26 @@ try {
   phase = 'profile import';
   const { loadLayeredEnv } = await import('@deepseek-ai/dsh-app-boot');
   const { runProfile } = await import('@deepseek-ai/dsh/profile-boot');
+  const patchFiles = [join(root, 'android.patch.yml')];
+  const livePort = Number(process.argv[5] ?? '0');
+  if (livePort !== 0) {
+    phase = 'live model credential handoff';
+    const { receiveApiKey } = await import('./live-credential.mjs');
+    process.env.DEEPSEEK_API_KEY = await receiveApiKey(livePort, process.argv[6] ?? '');
+    patchFiles.push(join(root, 'live-read.patch.yml'));
+    // The prompt never contains this fresh marker. A successful read proves real tool execution.
+    writeFileSync(join(state, 'aoyuon-m1-fixture.txt'), `AOYUON_M1_FIXTURE=${randomBytes(12).toString('hex')}\n`, { mode: 0o600 });
+  }
   phase = 'profile startup';
-  const { ctx } = await runProfile({ profile: 'web', environment: loadLayeredEnv('dsh'),
-    patchFiles: [join(root, 'android.patch.yml')], args: ['--host', '127.0.0.1', '--port', '0', '--no-open'] });
+  // DSH's credential resolver uses the frozen launch environment. Keep the CI
+  // credential out of both persistent stores and the environment of child processes.
+  const environment = loadLayeredEnv('dsh');
+  if (livePort !== 0) delete process.env.DEEPSEEK_API_KEY;
+  const { ctx } = await runProfile({ profile: 'web', environment,
+    patchFiles, args: ['--host', '127.0.0.1', '--port', '0', '--no-open'] });
   console.log(`DSH profile entry executed version=${snapshot.dshVersion}`);
-  phase = 'health and WebSocket';
-  await probe(ctx, snapshot.descriptorHash);
+  phase = 'local endpoint handoff';
+  publishLocalEndpoint(ctx, snapshot.descriptorHash);
 } catch (error) {
   // Keep credentials and launch URLs out of device logs.
   const message = String(error?.message ?? '');
