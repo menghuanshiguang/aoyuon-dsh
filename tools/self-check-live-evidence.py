@@ -41,14 +41,14 @@ def chunk(index, text, at_nanos, attempt="a1"):
                            "chunk": {"type": "text-delta", "index": index, "text": text}}}, at_nanos)
 
 
-def snapshot(has_active=True, baseline=5, baseline_text="History. ", at_nanos=2_000):
+def snapshot(has_active=True, baseline=5, baseline_text="History. ", at_nanos=2_000, active_turn=1):
     payload = {"type": "snapshot", "header": {"id": SESSION},
                "records": [{"type": "event", "event": {"type": "turn/start", "seq": 1, "time": 1000,
                                                        "data": {"turn": 1}}}]}
     if has_active:
         prefix = [{"type": "text-chunks", "index": 0, "texts": [baseline_text]}] if baseline_text else []
         payload["assistantStream"] = {"revision": 1, "activeAttempt": {
-            "attemptId": "a1", "startedAfterSeq": 1, "turn": 1, "step": 1,
+            "attemptId": "a1", "startedAfterSeq": 1, "turn": active_turn, "step": 1,
             "nextIndex": baseline, "stream": prefix}}
     return wire(payload, at_nanos)
 
@@ -117,6 +117,12 @@ def expect_fail(root, name, rows, log, reasons):
     raise SystemExit(f"{name}: should have been rejected")
 
 
+def two_attempt_tail():
+    """A real tool round: step 1 calls the tool, then a second attempt streams the answer."""
+    tail = tail_events()
+    return tail[:2] + [start("a2", 52_000), chunk(0, " Done.", 55_000, attempt="a2")] + tail[2:]
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -156,6 +162,21 @@ def main():
                     log_lines([draw(0, 20_000, 20), draw(1, 30_000, 30)]))
         print("pass-no-active-attempt / empty_baseline_then_explicit_start: expected=PASS observed=PASS")
 
+        # 总策划 2026-11-30 定的按 attempt 分组判据：一轮里有工具调用时必然出现两个 attempt，
+        # 跨 attempt 的各一张不算流式；end 之后的绘制只记录不判失败。
+        expect_pass(root, "two_valid_draws_then_real_tool_then_extra_draw",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], two_attempt_tail()),
+                    log_lines([draw(5, 20_000, 20), draw(6, 30_000, 30), draw(0, 56_000, 40, attempt="a2")],
+                              text_deltas=3))
+        print("two_valid_draws_then_real_tool_then_extra_draw: expected=PASS observed=PASS")
+
+        expect_pass(root, "two_valid_draws_then_extra_post_end_draw",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(6, 30_000, 30), draw(5, 99_000, 60)]))
+        print("two_valid_draws_then_extra_post_end_draw: expected=PASS observed=PASS")
+
         expect_fail(root, "draw-before-replay",
                     joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
                                       chunk(6, " the file.", 19_000)], tail_events()),
@@ -174,18 +195,49 @@ def main():
                     log_lines([draw(5, 20_000, 20, generation=2), draw(6, 30_000, 30)]),
                     ["Draw belongs to a different replay generation"])
 
-        expect_fail(root, "mixed-attempts",
+        expect_fail(root, "one_draw_per_attempt_cannot_be_combined",
                     joined(stages(), [snapshot(), replay_row(), start("a2", 22_000),
                                       chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000),
                                       chunk(0, "Other", 25_000, attempt="a2")], tail_events()),
                     log_lines([draw(5, 20_000, 20), draw(0, 26_000, 30, attempt="a2")]),
-                    ["Draws mix more than one assistant attempt"])
+                    ["Fewer than two counted live draws in one attempt"])
+        print("one_draw_per_attempt_cannot_be_combined: expected=REJECT observed=REJECT")
 
+        expect_fail(root, "draw_before_attempt_start",
+                    joined(stages(), [snapshot(has_active=False), replay_row(), start("a1", 22_000),
+                                      chunk(0, "Reading", 25_000), chunk(1, " the file.", 26_000)], tail_events()),
+                    log_lines([draw(0, 21_000, 20), draw(1, 30_000, 30)]),
+                    ["Draw precedes its attempt start"])
+        print("draw_before_attempt_start: expected=REJECT observed=REJECT")
+
+        expect_fail(root, "same_chunk_twice",
+                    joined(stages(), [snapshot(), replay_row(),
+                                      chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(5, 30_000, 30)]),
+                    ["Draws repeat or reorder one chunk"])
+        print("same_chunk_twice: expected=REJECT observed=REJECT")
+
+        # 第二张落在 end 之后：合法，只是不计入；计入的那组不足两张才拒。
         expect_fail(root, "draw-after-end",
                     joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
                                       chunk(6, " the file.", 19_000)], tail_events()),
                     log_lines([draw(5, 20_000, 20), draw(6, 99_000, 30)]),
-                    ["Draw happened after turn/end"])
+                    ["Fewer than two counted live draws in one attempt"])
+        print("draw-after-end: expected=REJECT observed=REJECT (only one draw before end)")
+
+        expect_fail(root, "all-draws-after-end",
+                    joined(stages(), [snapshot(), replay_row(), chunk(5, "Reading", 18_000),
+                                      chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 80_000, 20), draw(6, 90_000, 30)]),
+                    ["Every draw happened after turn/end"])
+        print("all-draws-after-end: expected=REJECT observed=REJECT")
+
+        expect_fail(root, "snapshot_active_attempt_of_another_turn",
+                    joined(stages(), [snapshot(active_turn=2), replay_row(),
+                                      chunk(5, "Reading", 18_000), chunk(6, " the file.", 19_000)], tail_events()),
+                    log_lines([draw(5, 20_000, 20), draw(6, 30_000, 30)]),
+                    ["Text delta from an attempt that never started"])
+        print("snapshot_active_attempt_of_another_turn: expected=REJECT observed=REJECT")
 
         expect_fail(root, "delta-before-cut",
                     joined(stages(), [snapshot(baseline=5), replay_row(), chunk(4, "History duplicate", 18_000),

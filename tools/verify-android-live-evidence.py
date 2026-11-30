@@ -15,6 +15,25 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def wire_items(rows):
+    """Yield the follow-stream item of every wire row, rejecting any other outer frame."""
+    for row in rows:
+        if row["kind"] != "wire":
+            continue
+        frame = json.loads(row["wire"])
+        require(frame["type"] == "item", "Unexpected outer mux frame")
+        yield row, frame["streamId"], frame["value"]
+
+
+def item_events(item):
+    """The durable events one follow item carries: snapshot records, or the single event."""
+    if item["type"] == "snapshot":
+        return [record["event"] for record in item["records"]]
+    if item["type"] == "event":
+        return [item["event"]]
+    return []
+
+
 def verify(directory):
     rows = [json.loads(line) for line in (directory / "turn.ndjson").read_text().splitlines() if line]
     stages = [row for row in rows if row["kind"] == "stage"]
@@ -22,28 +41,29 @@ def verify(directory):
     session = stages[0]["sessionId"]
     tagged = [row["sessionId"] for row in rows if row.get("sessionId")]
     require(all(value == session for value in tagged), "Multiple sessions in one trace")
+
+    # First pass: the trace's single turn, so the snapshot's activeAttempt turn can be checked
+    # against it before any baseline is accepted.
     turn = None
+    for _, _, item in wire_items(rows):
+        for event in item_events(item):
+            if event["type"] == "turn/start":
+                require(turn is None, "Trace contains multiple turns")
+                turn = event["data"]["turn"]
+    require(turn is not None, "Follow did not produce one identifiable turn")
+
     baseline = {}
     starts = {}
     durable = []
     deltas = {}
     stream_ids = set()
-    for row in rows:
-        if row["kind"] != "wire":
-            continue
-        frame = json.loads(row["wire"])
-        require(frame["type"] == "item", "Unexpected outer mux frame")
-        stream_ids.add(frame["streamId"])
-        item = frame["value"]
+    for row, stream_id, item in wire_items(rows):
+        stream_ids.add(stream_id)
         opening = None
         if item["type"] == "snapshot":
             require(item["header"]["id"] == session, "Snapshot belongs to a different session")
-            records = [record["event"] for record in item["records"]]
             opening = item.get("assistantStream", {}).get("activeAttempt")
-        elif item["type"] == "event":
-            records = [item["event"]]
-        else:
-            require(item["type"] == "assistant-stream", "Unexpected follow item")
+        elif item["type"] == "assistant-stream":
             assistant = item["frame"]
             attempt = assistant["attemptId"]
             if assistant["type"] == "start":
@@ -51,25 +71,22 @@ def verify(directory):
                 starts[attempt] = row["atNanos"]
             if assistant["type"] == "chunk" and assistant["chunk"]["type"] == "text-delta":
                 key = (attempt, assistant["index"])
-                require(turn is not None and attempt in starts, "Text delta from an attempt that never started")
+                require(attempt in starts, "Text delta from an attempt that never started")
                 require(key not in deltas, "Repeated text delta")
                 require(assistant["index"] >= baseline.get(attempt, 0), "A live delta lies before the replay cut")
                 require(bool(assistant["chunk"]["text"]), "Empty text delta")
                 deltas[key] = row["atNanos"]
             continue
-        if opening is not None and opening.get("turn") is not None:
+        if opening is not None and opening.get("turn") is not None and opening["turn"] == turn:
             # Not a received start: the snapshot receipt is only a conservative lower bound.
             starts.setdefault(opening["attemptId"], row["atNanos"])
             baseline[opening["attemptId"]] = opening["nextIndex"]
-        for event in records:
-            if event["type"] == "turn/start":
-                require(turn is None, "Trace contains multiple turns")
-                turn = event["data"]["turn"]
+        for event in item_events(item):
             if event["type"] in {"turn/start", "assistant/message", "tool/call", "tool/result", "turn/end"}:
                 require(event["data"]["turn"] == turn, "Durable event belongs to a different turn")
                 durable.append((event, row["atNanos"]))
 
-    require(len(stream_ids) == 1 and turn is not None, "Follow did not produce one identifiable turn")
+    require(len(stream_ids) == 1, "Follow did not produce one identifiable turn")
     seqs = [event["seq"] for event, _ in durable]
     require(seqs == sorted(set(seqs)), "Incorrect durable event ordering")
     require(durable[0][0]["type"] == "turn/start", "Missing turn start")
@@ -95,7 +112,8 @@ def verify(directory):
     require(len(reps) == 1, "Replay did not clear and rebuild the preview exactly once")
     replay = reps[0]
     log = (directory / "android.log").read_text().splitlines()
-    draws = []
+    counted = []
+    after_end = 0
     for line in log:
         match = re.search(r"\bAoyuonLive\([^)]*\): DRAW (\{.*\})$", line)
         if not match:
@@ -113,21 +131,33 @@ def verify(directory):
         require((attempt, draw["index"]) in deltas, "Draw has no matching received live delta")
         received = deltas[(attempt, draw["index"])]
         require(starts[attempt] <= received <= draw["atNanos"], "Delta or draw falls outside its attempt window")
-        require(draw["atNanos"] < ended_at, "Draw happened after turn/end")
-        draws.append(draw)
-    require(len(draws) >= 2, "Fewer than two on-screen live draws before turn completion")
-    require(len({draw["attemptId"] for draw in draws}) == 1, "Draws mix more than one assistant attempt")
-    require(all(a["index"] < b["index"] for a, b in zip(draws, draws[1:])), "Draws repeat or reorder one chunk")
-    require(all(a["atNanos"] < b["atNanos"] for a, b in zip(draws, draws[1:])), "Draw timestamps do not advance")
-    require(all(a["assistantCharacters"] < b["assistantCharacters"] for a, b in zip(draws, draws[1:])),
-            "Assistant text did not grow between draws")
+        if draw["atNanos"] >= ended_at:
+            # The UI thread may lag the turn/end frame: record it, never let it void a good run.
+            after_end += 1
+            continue
+        counted.append(draw)
+    require(counted or after_end == 0, "Every draw happened after turn/end")
+    require(len(counted) >= 2, "Fewer than two counted live draws in one attempt")
+    attempts = {}
+    for draw in counted:
+        attempts.setdefault(draw["attemptId"], []).append(draw)
+    qualifying = []
+    for attempt, items in attempts.items():
+        items.sort(key=lambda draw: draw["atNanos"])
+        require(all(a["index"] < b["index"] for a, b in zip(items, items[1:])), "Draws repeat or reorder one chunk")
+        require(all(a["assistantCharacters"] < b["assistantCharacters"] for a, b in zip(items, items[1:])),
+                "Assistant text did not grow between draws")
+        if len(items) >= 2:
+            qualifying.append(attempt)
+    require(qualifying, "Fewer than two counted live draws in one attempt")
     require(any(f"COMPLETE sessionId={session} turn={turn} textDeltas={len(deltas)}" in line for line in log),
             "Android completion log does not agree with raw frames")
-    print(f"sessionId={session} turn={turn} liveTextDeltas={len(deltas)} drawsBeforeEnd={len(draws)}")
+    print(f"sessionId={session} turn={turn} liveTextDeltas={len(deltas)} "
+          f"drawsBeforeEnd={len(counted)} drawsAfterEnd={after_end} attempts={len(attempts)}")
     for event, _ in durable:
         if event["type"] != "assistant/message":
             print(json.dumps(event, ensure_ascii=False))
-    for draw in draws:
+    for draw in counted:
         print("DRAW " + json.dumps(draw, ensure_ascii=False))
     print("Android live model/tool/UI evidence verified")
 
