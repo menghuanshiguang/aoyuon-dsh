@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: m2-ui-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   skeleton:
     runs-on: ubuntu-24.04
@@ -43,7 +47,7 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
           gradle --no-daemon --no-build-cache --console=plain \
             :designsystem:assembleDebug :ui:assembleDebug :ui:lintDebug :ui:testDebugUnitTest
-      - name: Dependency gate: :ui must not see :protocol
+      - name: "Dependency gate: :ui must not see :protocol"
         shell: bash
         run: |
           gradle --no-daemon --console=plain \
