@@ -1,0 +1,49 @@
+=== 0/7 the token table against docs/14 §3.2, before any gradle ===
+DIMENS_VS_CRITERIA spacing=[4, 8, 12, 16, 24, 32, 48] radius=[12, 18, 24, 28] size=[16, 24, 28, 32, 40, 48, 56]
+SPACING_GATE_CRITERIA exit=0 criteria=/home/runner/work/_temp/m3-criteria.md
+=== 1/7 clean tree, expected green ===
+Successfully generated Checkstyle XML report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/build/reports/detekt/detekt.xml
+Successfully generated plain text report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/build/reports/detekt/detekt.txt
+Successfully generated HTML report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/build/reports/detekt/detekt.html
+Successfully generated Markdown report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/build/reports/detekt/detekt.md
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1796102753408.json
+
+BUILD SUCCESSFUL in 46s
+5 actionable tasks: 5 executed
+SPACING_GATE_BASELINE exit=0
+=== 2/7 inject a literal dp, expected red on AoyuonLiteralDp ===
+/home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt:7:80: literal dp found: 10.dp — read it from AoyuonDimens [AoyuonLiteralDp]
+	[33mAoyuonLiteralDp - [literal dp found: 10.dp — read it from AoyuonDimens] at /home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt:7:80[0m
+	[33mAoyuonLiteralDp - [literal dp found: 10.dp — read it from AoyuonDimens] at /home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt:7:80[0m
+SPACING_GATE_PROVEN_RED exit=1 rule=AoyuonLiteralDp
+=== 3/7 probe removed, expected green ===
+Successfully generated HTML report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/build/reports/detekt/detekt.html
+Successfully generated Markdown report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/build/reports/detekt/detekt.md
+
+> Task :ui:detekt UP-TO-DATE
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1796102809523.json
+
+BUILD SUCCESSFUL in 8s
+5 actionable tasks: 1 executed, 4 up-to-date
+SPACING_GATE_RESTORED exit=0
+=== 4/7 a value the table does not have, expected red on check-dimens-vs-criteria ===
+DIMENS_VS_CRITERIA mismatch Size: table=[16, 24, 28, 32, 40, 48, 56] code=[16, 24, 28, 32, 40, 44, 48, 56] —— in code but not in the table [44]
+SPACING_GATE_DIMENS_PROVEN_RED exit=1 criteria=/home/runner/work/_temp/m3-criteria.md
+=== 5/7 Dimens restored, expected green ===
+DIMENS_VS_CRITERIA spacing=[4, 8, 12, 16, 24, 32, 48] radius=[12, 18, 24, 28] size=[16, 24, 28, 32, 40, 48, 56]
+SPACING_GATE_DIMENS_RESTORED exit=0
+=== 6/7 a spacing token in a size slot, expected red on AoyuonDimensNamespace ===
+/home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt:7:21: spacing bypasses the token object: AoyuonDimens.Spacing.md reaches height(), which belongs to Size — use a Size token there [AoyuonDimensNamespace]
+	[33mAoyuonDimensNamespace - [spacing bypasses the token object: AoyuonDimens.Spacing.md reaches height(), whi(...)] at /home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt:7:21[0m
+	[33mAoyuonDimensNamespace - [spacing bypasses the token object: AoyuonDimens.Spacing.md reaches height(), whi(...)] at /home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/src/main/java/io/aoyuon/dsh/designsystem/SpacingGateProbe.kt:7:21[0m
+SPACING_GATE_NAMESPACE_PROVEN_RED exit=1 rule=AoyuonDimensNamespace
+=== 7/7 probe removed, expected green ===
+Successfully generated HTML report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/build/reports/detekt/detekt.html
+Successfully generated Markdown report at file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/designsystem/build/reports/detekt/detekt.md
+
+> Task :ui:detekt UP-TO-DATE
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1796102828362.json
+
+BUILD SUCCESSFUL in 8s
+5 actionable tasks: 1 executed, 4 up-to-date
+SPACING_GATE_GREEN_RESTORED exit=0
