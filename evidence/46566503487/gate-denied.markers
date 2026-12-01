@@ -1,0 +1,1 @@
+DEVICE_CMD_DENIED method='shell' allowed=device_info,install,launch,stop,screencap,pull,logcat_tail,gfxinfo,night_mode

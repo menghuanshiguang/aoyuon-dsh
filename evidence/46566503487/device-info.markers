@@ -1,0 +1,2 @@
+DEVICE_CERT_SHA256=f1d36cbecd997e2227ef115e797f082074c341b490f5841697241d17b4298336
+DEVICE_INFO {"abi": "arm64-v8a", "brand": "OnePlus", "density": "Physical density: 560", "model": "PKX110", "release": "16", "sdk": "36", "size": "Physical size: 1216x2640", "uid": "0"}
