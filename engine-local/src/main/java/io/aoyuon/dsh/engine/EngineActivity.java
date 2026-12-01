@@ -154,7 +154,7 @@ public final class EngineActivity extends Activity {
 
     /** The :ui shell's launch extras, forwarded because this activity is the one `am start` reaches. */
     private static final String[] SHELL_EXTRAS = {
-            "aoyuon.shell.tab", "aoyuon.shell.sidebar", "aoyuon.shell.session"
+            "aoyuon.shell.tab", "aoyuon.shell.sidebar", "aoyuon.shell.session", "aoyuon.shell.prompt"
     };
 
     /** Open the :ui page on the connection this process already owns; :ui reads it through :domain. */

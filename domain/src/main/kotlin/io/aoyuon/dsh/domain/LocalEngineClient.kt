@@ -54,6 +54,14 @@ class LocalEngineConnection internal constructor(
         return LiveConversation(transport, observer).run()
     }
 
+    /**
+     * One prompt round trip on a session that already exists: what the conversation page sends when
+     * a person types. Returns once the turn ends, with the text the engine streamed back.
+     */
+    @Throws(IOException::class)
+    fun sendPrompt(sessionId: String, prompt: String, observer: LiveConversationObserver): ConversationReply =
+        PromptTurn(transport, observer, sessionId, prompt).run()
+
     /** Create one Session on the engine. No model turn happens; the id is the engine's own. */
     @Throws(IOException::class)
     fun createSession(): String = transport.call(

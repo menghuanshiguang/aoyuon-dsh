@@ -11,7 +11,11 @@ import androidx.compose.runtime.mutableStateOf
 import io.aoyuon.dsh.designsystem.AoyuonTheme
 import io.aoyuon.dsh.designsystem.GlassQuality
 import io.aoyuon.dsh.designsystem.LocalGlassQuality
+import io.aoyuon.dsh.domain.DisplayEntry
+import io.aoyuon.dsh.domain.DisplayReplay
 import io.aoyuon.dsh.domain.EngineSessionCatalog
+import io.aoyuon.dsh.domain.LiveConversationObserver
+import io.aoyuon.dsh.domain.LiveTextDelta
 import io.aoyuon.dsh.domain.LocalEngineAccess
 import io.aoyuon.dsh.domain.RemoteCall
 import io.aoyuon.dsh.domain.RemoteWorkspace
@@ -33,6 +37,8 @@ class SessionActivity : ComponentActivity() {
     private val darkMode = mutableStateOf(false)
     private val remoteAvailable = mutableStateOf(false)
     private val remoteStatus = mutableStateOf("PC 工具：未配置")
+    private val conversation = mutableStateOf<List<DisplayEntry>>(emptyList())
+    private val conversationStatus = mutableStateOf("")
     private var workspace: RemoteWorkspace? = null
     private val main = Handler(Looper.getMainLooper())
 
@@ -57,10 +63,17 @@ class SessionActivity : ComponentActivity() {
         }
         val shellSidebar = intent?.getBooleanExtra(EXTRA_SHELL_SIDEBAR, false) == true
         val shellSession = intent?.getStringExtra(EXTRA_SHELL_SESSION)?.takeIf { it.isNotEmpty() }
+        val shellPrompt = intent?.getStringExtra(EXTRA_SHELL_PROMPT)?.takeIf { it.isNotEmpty() }
         Log.i(
             TAG,
-            "SHELL_START tab=${shellTab.name} sidebar=$shellSidebar session=${if (shellSession == null) "none" else "set"}",
+            "SHELL_START tab=${shellTab.name} sidebar=$shellSidebar session=${if (shellSession == null) "none" else "set"}" +
+                " prompt=${if (shellPrompt == null) "none" else shellPrompt.length}",
         )
+        // A prompt handed in at launch goes out without a tap: the device executor has no input
+        // method, so this is how one conversation turn gets proven on the real phone.
+        if (shellPrompt != null && shellSession != null) {
+            sendPrompt(shellSession.removePrefix(ENGINE_ID_PREFIX), shellPrompt)
+        }
         setContent {
             AoyuonTheme(dark = darkMode.value) {
                 CompositionLocalProvider(
@@ -104,6 +117,11 @@ class SessionActivity : ComponentActivity() {
                             startTab = shellTab,
                             startWithSidebar = shellSidebar,
                             startSessionId = shellSession,
+                            conversation = conversation.value,
+                            conversationStatus = conversationStatus.value,
+                            onSend = { sessionId, text ->
+                                sendPrompt(sessionId.removePrefix(ENGINE_ID_PREFIX), text)
+                            },
                         )
                     }
                 }
@@ -175,6 +193,76 @@ class SessionActivity : ComponentActivity() {
         else -> "$label 被拒：${outcome.code ?: "未知"}"
     }
 
+    /**
+     * The conversation page's rows come from :domain's own observer interface, so :ui never reads a
+     * Session event itself. Rows replace by id, which is what makes a streamed assistant row grow in
+     * place instead of stacking one row per chunk.
+     */
+    private val liveObserver = object : LiveConversationObserver {
+        override fun onStage(sessionId: String, operation: String) {
+            Log.i(TAG, "CONVERSATION_STAGE session=$sessionId op=$operation")
+        }
+
+        override fun onFrame(sessionId: String, receivedNanos: Long, wire: String) {
+            // The frames are the transport's business; the rows below are what the page draws.
+        }
+
+        override fun onReplay(replay: DisplayReplay) {
+            main.post { conversation.value = replay.entries }
+        }
+
+        override fun onEntry(entry: DisplayEntry) {
+            main.post {
+                val next = conversation.value.toMutableList()
+                val at = next.indexOfFirst { it.id == entry.id }
+                if (at >= 0) next[at] = entry else next.add(entry)
+                conversation.value = next
+            }
+        }
+
+        override fun onText(delta: LiveTextDelta) {
+            // onEntry already carries the accumulated text for this attempt.
+        }
+    }
+
+    /**
+     * One turn, off the main thread. Both paths are labelled: no engine connection at all is a
+     * different failure from a turn the engine refused, and the log line says which one happened.
+     */
+    private fun sendPrompt(rawSessionId: String, text: String) {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) {
+            conversationStatus.value = "没有本地引擎连接，这页发不出去"
+            Log.e(TAG, "CONVERSATION_NO_ENGINE")
+            return
+        }
+        conversationStatus.value = "已发送，等回复…"
+        Log.i(TAG, "CONVERSATION_SEND session=$rawSessionId chars=${text.length}")
+        Thread({
+            val outcome = runCatching { connection.sendPrompt(rawSessionId, text, liveObserver) }
+            main.post {
+                outcome.fold(
+                    { reply ->
+                        conversationStatus.value = "回复已收到 · 增量 ${reply.deltas} · ${reply.text.length} 字"
+                        Log.i(
+                            TAG,
+                            "CONVERSATION_REPLY session=${reply.sessionId} turn=${reply.turn}" +
+                                " deltas=${reply.deltas} chars=${reply.text.length}",
+                        )
+                    },
+                    { error ->
+                        conversationStatus.value = "发送失败：${error.javaClass.simpleName}"
+                        Log.e(
+                            TAG,
+                            "CONVERSATION_FAILED ${error.javaClass.simpleName} " +
+                                (error.message?.take(SAFE_DETAIL_MAX) ?: "no message"),
+                        )
+                    },
+                )
+            }
+        }, "aoyuon-turn").start()
+    }
+
     private fun load() {
         if (scenario.value == PerfScenario.V1) {
             // The fixture is not the engine's answer, and the page says so: 60 rows of generated
@@ -243,6 +331,12 @@ class SessionActivity : ComponentActivity() {
         const val EXTRA_SHELL_TAB = "aoyuon.shell.tab"
         const val EXTRA_SHELL_SIDEBAR = "aoyuon.shell.sidebar"
         const val EXTRA_SHELL_SESSION = "aoyuon.shell.session"
+        const val EXTRA_SHELL_PROMPT = "aoyuon.shell.prompt"
+
+        /** The catalog prefixes its rows so a row is never mistaken for a raw engine id. */
+        const val ENGINE_ID_PREFIX = "engine:"
+
+        const val SAFE_DETAIL_MAX = 120
 
         // M4-R1: the operator hands these in; there is no default address and no default token.
         const val EXTRA_RELAY_HOST = "aoyuon.relay.host"

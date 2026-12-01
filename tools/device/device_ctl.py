@@ -61,6 +61,10 @@ DENIED = 2
 
 DEVICE_PATH = re.compile(r"/data/local/tmp/aoyuon/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}")
 SAFE_TOKEN = re.compile(r"[A-Za-z0-9._:=-]{1,64}")
+# A prompt is free text a person would type, so it cannot be reduced to an identifier. It is still
+# bounded: one line, 200 characters, and nothing that could end the single quotes around it or start
+# a second command.
+PROMPT_TEXT = re.compile(r"[^\x00-\x1f'\"`$;|&<>\\]{1,200}")
 # Ten minutes of screen time: long enough to photograph four screens, short enough that a forgotten
 # `wake --release` cannot leave the owner's phone lit. Restored explicitly, never left behind.
 HOLD_SCREEN_MS = 600000
@@ -385,6 +389,10 @@ def do_launch(channel, options):
     session = getattr(options, "open_session", "")
     if session:
         extra += f" --es aoyuon.shell.session {session}"
+    prompt = getattr(options, "prompt", "")
+    if prompt:
+        # Single quotes: validate() already refused every character that could end them.
+        extra += f" --es aoyuon.shell.prompt '{prompt}'"
     text = channel.shell(f"am start -W -n {ACTIVITY}{extra}", timeout=120)
     if "Error" in text:
         raise Failure("DEVICE_LAUNCH_FAILED " + text.strip()[:120])
@@ -576,6 +584,8 @@ def validate(method, options):
     if method == "wake" and getattr(options, "release", None):
         if not str(options.release).isdigit():
             raise Denied(f"unsafe screen_off_timeout {options.release!r}")
+    if method == "launch" and getattr(options, "prompt", "") and not PROMPT_TEXT.fullmatch(options.prompt):
+        raise Denied(f"unsafe prompt text {options.prompt[:40]!r}")
     if method == "launch" and getattr(options, "open_session", "") and not SAFE_TOKEN.fullmatch(
             options.open_session):
         raise Denied(f"unsafe session id {options.open_session!r}")
@@ -593,6 +603,7 @@ def parser_for(method):
         parser.add_argument("--sidebar", action="store_true")
         parser.add_argument("--tab", default="", choices=["", "sessions", "bots", "settings"])
         parser.add_argument("--open-session", default="")
+        parser.add_argument("--prompt", default="")
     elif method == "screencap":
         parser.add_argument("--out", default="screenshot.png")
     elif method == "pull":

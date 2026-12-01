@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +53,7 @@ import io.aoyuon.dsh.designsystem.GlassContentPlate
 import io.aoyuon.dsh.designsystem.GlassSurface
 import io.aoyuon.dsh.designsystem.LocalAoyuonSemantic
 import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
+import io.aoyuon.dsh.domain.DisplayEntry
 import io.aoyuon.dsh.domain.SessionSummary
 
 /** The three tabs, `docs/15` IA: the bottom bar, in this order. */
@@ -95,6 +97,9 @@ fun AoyuonApp(
     startTab: AppTab = AppTab.Sessions,
     startWithSidebar: Boolean = false,
     startSessionId: String? = null,
+    conversation: List<DisplayEntry> = emptyList(),
+    conversationStatus: String = "",
+    onSend: (String, String) -> Unit = { _, _ -> },
 ) {
     var tab by remember { mutableStateOf(startTab) }
     var drawerOpen by remember { mutableStateOf(startWithSidebar) }
@@ -145,7 +150,12 @@ fun AoyuonApp(
                 ) {
                     when {
                         tab == AppTab.Sessions && opened != null ->
-                            ConversationBody(opened as SessionSummary, status)
+                            ConversationBody(
+                                session = opened as SessionSummary,
+                                status = conversationStatus.ifEmpty { status },
+                                entries = conversation,
+                                onSend = onSend,
+                            )
                         tab == AppTab.Sessions ->
                             SessionsBody(sessions, status) { opened = it }
                         tab == AppTab.Bots -> BotsBody(
@@ -301,37 +311,107 @@ private fun SessionsBody(
  * conversation that reads like a bug.
  */
 @Composable
-private fun ConversationBody(session: SessionSummary, status: String) {
+private fun ConversationBody(
+    session: SessionSummary,
+    status: String,
+    entries: List<DisplayEntry>,
+    onSend: (String, String) -> Unit,
+) {
     val scheme = LocalAoyuonSemantic.current
     ListRow(title = session.title, detail = session.detail, selected = true, onClick = {})
     GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
-        Text(
-            text = "会话正文还没有接进来",
-            style = TextStyle(fontSize = AoyuonType.body),
-            color = scheme.onSurface,
-        )
+        if (entries.isEmpty()) {
+            Text(
+                text = "还没有消息，下面发一句试试。",
+                style = TextStyle(fontSize = AoyuonType.body),
+                color = scheme.onSurface,
+            )
+        } else {
+            entries.forEach { entry -> ConversationRow(entry) }
+        }
         Text(
             text = status.ifEmpty { "本页只经 :domain 取数" },
             style = TextStyle(fontSize = AoyuonType.caption),
             color = scheme.onSurfaceMuted,
-            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
         )
     }
+
+    var draft by remember { mutableStateOf("") }
     val pill = RoundedCornerShape(percent = 50)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = AoyuonDimens.Spacing.sm)
-            .clip(pill)
-            .background(scheme.surface)
-            .border(AoyuonDimens.Spacing.xxs / 4, scheme.glassStroke, pill)
-            .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.md),
+            .padding(top = AoyuonDimens.Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        TextField(
+            value = draft,
+            onValueChange = { draft = it },
+            placeholder = {
+                Text(
+                    text = "发一条消息…",
+                    style = TextStyle(fontSize = AoyuonType.label),
+                    color = scheme.onSurfaceMuted,
+                )
+            },
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier
+                .padding(start = AoyuonDimens.Spacing.xs)
+                .clip(pill)
+                .background(scheme.accent)
+                .clickable(role = Role.Button) {
+                    val text = draft.trim()
+                    if (text.isNotEmpty()) {
+                        draft = ""
+                        onSend(session.id, text)
+                    }
+                }
+                .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.sm),
+        ) {
+            Text(
+                text = "发送",
+                style = TextStyle(fontSize = AoyuonType.label, fontWeight = FontWeight.Medium),
+                color = scheme.surface,
+            )
+        }
+    }
+}
+
+/** One row of the conversation. Plain text on a plate; styling is not this stage's job. */
+@Composable
+private fun ConversationRow(entry: DisplayEntry) {
+    val scheme = LocalAoyuonSemantic.current
+    val label = when (entry) {
+        is DisplayEntry.User -> "我"
+        is DisplayEntry.AssistantText -> "Bot"
+        is DisplayEntry.Tool -> entry.name
+        is DisplayEntry.Status -> ""
+    }
+    val body = when (entry) {
+        is DisplayEntry.User -> entry.text
+        is DisplayEntry.AssistantText -> entry.text
+        is DisplayEntry.Tool -> entry.detail.orEmpty()
+        is DisplayEntry.Status -> entry.text
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = AoyuonDimens.Spacing.xxs),
+    ) {
+        if (label.isNotEmpty()) {
+            Text(
+                text = label,
+                style = TextStyle(fontSize = AoyuonType.caption),
+                color = scheme.onSurfaceMuted,
+            )
+        }
         Text(
-            text = "输入消息…（引擎未连接）",
-            style = TextStyle(fontSize = AoyuonType.label),
-            color = scheme.onSurfaceMuted,
+            text = body,
+            style = TextStyle(fontSize = AoyuonType.body),
+            color = scheme.onSurface,
         )
     }
 }
