@@ -30,6 +30,7 @@ class SessionActivity : ComponentActivity() {
     private val status = mutableStateOf("正在读取本机引擎")
     private val scenario = mutableStateOf("")
     private val degraded = mutableStateOf(false)
+    private val darkMode = mutableStateOf(false)
     private val remoteAvailable = mutableStateOf(false)
     private val remoteStatus = mutableStateOf("PC 工具：未配置")
     private var workspace: RemoteWorkspace? = null
@@ -48,22 +49,47 @@ class SessionActivity : ComponentActivity() {
         prepareRelay()
         load()
         setContent {
-            AoyuonTheme {
+            AoyuonTheme(dark = darkMode.value) {
                 CompositionLocalProvider(
                     LocalGlassQuality provides
                         if (degraded.value) GlassQuality.Degraded else GlassQuality.Full,
                 ) {
-                    SessionScreen(
-                        sessions = rows.value,
-                        status = status.value,
-                        scenario = scenario.value,
-                        remoteAvailable = remoteAvailable.value,
-                        remoteStatus = remoteStatus.value,
-                        onRemoteProbe = ::probeRelay,
-                        onRemoteWrite = ::writeThroughRelay,
-                        onRemoteRead = ::readThroughRelay,
-                        onRemoteGitStatus = ::gitStatusThroughRelay,
-                    )
+                    if (scenario.value == PerfScenario.V1) {
+                        // `docs/14 §2.1`: the perf scenario drives the old single page, unchanged, so
+                        // the frame numbers stay comparable with the ones already taken.
+                        SessionScreen(
+                            sessions = rows.value,
+                            status = status.value,
+                            scenario = scenario.value,
+                            remoteAvailable = remoteAvailable.value,
+                            remoteStatus = remoteStatus.value,
+                            onRemoteProbe = ::probeRelay,
+                            onRemoteWrite = ::writeThroughRelay,
+                            onRemoteRead = ::readThroughRelay,
+                            onRemoteGitStatus = ::gitStatusThroughRelay,
+                        )
+                    } else {
+                        AoyuonApp(
+                            sessions = rows.value,
+                            status = status.value,
+                            remoteAvailable = remoteAvailable.value,
+                            remoteStatus = remoteStatus.value,
+                            onRemoteProbe = ::probeRelay,
+                            onRemoteWrite = ::writeThroughRelay,
+                            onRemoteRead = ::readThroughRelay,
+                            onRemoteGitStatus = ::gitStatusThroughRelay,
+                            dark = darkMode.value,
+                            onDarkChange = { enabled ->
+                                darkMode.value = enabled
+                                Log.i(TAG, "SETTINGS dark=$enabled")
+                            },
+                            degraded = degraded.value,
+                            onDegradedChange = { enabled ->
+                                degraded.value = enabled
+                                Log.i(TAG, "SETTINGS degraded=$enabled")
+                            },
+                        )
+                    }
                 }
             }
         }

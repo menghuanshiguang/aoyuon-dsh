@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -208,6 +210,7 @@ fun GlassBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     scrolledFraction: Float = 0f,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val scheme = LocalAoyuonSemantic.current
     GlassSurface(
@@ -228,24 +231,31 @@ fun GlassBar(
         // A stronger text colour does not repair that — the thing underneath is a bright gradient,
         // so white and near-black both land around 3.6–3.9. The bar keeps its rim, its blur and its
         // specular highlight; the plate is inside it.
-        Column(
+        Row(
             Modifier
                 .statusBarsPadding()
                 .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.xs)
                 .clip(RoundedCornerShape(AoyuonDimens.Radius.md))
                 .background(scheme.surface)
                 .padding(horizontal = AoyuonDimens.Spacing.md, vertical = AoyuonDimens.Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.md),
         ) {
-            Text(title, style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
-            if (subtitle != null && subtitle.isNotEmpty()) {
-                Text(
-                    text = subtitle,
-                    style = TextStyle(fontSize = AoyuonType.caption),
-                    color = scheme.onSurfaceMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (leading != null) leading()
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xxs),
+            ) {
+                Text(title, style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+                if (subtitle != null && subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(fontSize = AoyuonType.caption),
+                        color = scheme.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

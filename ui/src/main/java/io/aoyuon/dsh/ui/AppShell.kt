@@ -1,0 +1,508 @@
+package io.aoyuon.dsh.ui
+
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import io.aoyuon.dsh.designsystem.AoyuonDimens
+import io.aoyuon.dsh.designsystem.AoyuonType
+import io.aoyuon.dsh.designsystem.GlassBackdropLayer
+import io.aoyuon.dsh.designsystem.GlassBar
+import io.aoyuon.dsh.designsystem.GlassContentPlate
+import io.aoyuon.dsh.designsystem.GlassSurface
+import io.aoyuon.dsh.designsystem.LocalAoyuonSemantic
+import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
+import io.aoyuon.dsh.domain.SessionSummary
+
+/** The three tabs, `docs/15` IA: the bottom bar, in this order. */
+enum class AppTab(val label: String) {
+    Sessions("会话"),
+    Bots("Bot"),
+    Settings("设置"),
+}
+
+private const val TAG = "AoyuonShell"
+private const val DRAWER_MS = 260
+private const val DRAWER_FRACTION = 0.78f
+private const val SCRIM_ALPHA = 0.42f
+private const val SELECTED_TINT = 0.18f
+
+/**
+ * The app shell: three tabs at the bottom, session list on the first one, its sidebar inside it.
+ *
+ * The render tree keeps the one rule the M3 device frames paid for: **no glass node inside the
+ * recorded layer.** [GlassBackdropLayer] holds the wash and the plain page body; [GlassBar] and the
+ * sidebar pane are siblings above it and sample it. A glass pane composed inside the layer
+ * references its own display list and takes the process down.
+ *
+ * The sidebar is a pane sliding in from the left inside the session tab, not a global drawer: the
+ * Bot and settings tabs have nothing to show in it.
+ */
+@Composable
+fun AoyuonApp(
+    sessions: List<SessionSummary>,
+    status: String = "",
+    remoteAvailable: Boolean = false,
+    remoteStatus: String = "",
+    onRemoteProbe: () -> Unit = {},
+    onRemoteWrite: () -> Unit = {},
+    onRemoteRead: () -> Unit = {},
+    onRemoteGitStatus: () -> Unit = {},
+    dark: Boolean = false,
+    onDarkChange: (Boolean) -> Unit = {},
+    degraded: Boolean = false,
+    onDegradedChange: (Boolean) -> Unit = {},
+) {
+    var tab by remember { mutableStateOf(AppTab.Sessions) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<SessionSummary?>(null) }
+
+    val backdrop = rememberGlassBackdrop()
+    val scheme = LocalAoyuonSemantic.current
+    val progress by animateFloatAsState(
+        targetValue = if (drawerOpen) 1f else 0f,
+        animationSpec = tween(DRAWER_MS),
+        label = "aoyuon-sidebar",
+    )
+
+    // The sidebar belongs to the session tab; switching tabs closes it instead of leaving it over
+    // a page it does not describe.
+    LaunchedEffect(tab) {
+        if (tab != AppTab.Sessions) drawerOpen = false
+    }
+    BackHandler(enabled = drawerOpen || opened != null) {
+        if (drawerOpen) drawerOpen = false else opened = null
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val panelWidth = maxWidth * DRAWER_FRACTION
+        Box(Modifier.fillMaxSize()) {
+            // 1. The layer the glass samples: wash + the page's plain content, never glass.
+            GlassBackdropLayer(backdrop = backdrop, modifier = Modifier.fillMaxSize()) {
+                GlassWash()
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            start = AoyuonDimens.Spacing.lg,
+                            end = AoyuonDimens.Spacing.lg,
+                            top = AoyuonDimens.Spacing.xxl * 3,
+                            bottom = AoyuonDimens.Spacing.xxl * 2,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.sm),
+                ) {
+                    when {
+                        tab == AppTab.Sessions && opened != null ->
+                            ConversationBody(opened as SessionSummary, status)
+                        tab == AppTab.Sessions ->
+                            SessionsBody(sessions, status) { opened = it }
+                        tab == AppTab.Bots -> BotsBody(
+                            available = remoteAvailable,
+                            status = remoteStatus,
+                            onProbe = onRemoteProbe,
+                            onWrite = onRemoteWrite,
+                            onRead = onRemoteRead,
+                            onGitStatus = onRemoteGitStatus,
+                        )
+                        else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange)
+                    }
+                }
+            }
+
+            // 2. The chrome, above the layer and outside it. The bars come first so the scrim dims
+            //    them too while the sidebar is out.
+            val leading: (@Composable () -> Unit)? = when {
+                tab == AppTab.Sessions && opened == null ->
+                    ({ BarGlyph("≡", "打开会话侧边栏") { drawerOpen = true } })
+                tab == AppTab.Sessions ->
+                    ({ BarGlyph("‹", "返回会话列表") { opened = null } })
+                else -> null
+            }
+            GlassBar(
+                backdrop = backdrop,
+                title = barTitle(tab, opened),
+                subtitle = barSubtitle(tab, opened, status, remoteStatus),
+                modifier = Modifier.align(Alignment.TopCenter),
+                leading = leading,
+            )
+            BottomTabBar(
+                tab = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+            if (progress > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = SCRIM_ALPHA * progress))
+                        .pointerInput(Unit) { detectTapGestures { drawerOpen = false } },
+                )
+            }
+
+            // 3. The sidebar pane: the session list, sliding in from the left edge.
+            GlassSurface(
+                backdrop = backdrop,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = -panelWidth * (1f - progress))
+                    .width(panelWidth)
+                    .fillMaxHeight(),
+                shape = RoundedCornerShape(
+                    topEnd = AoyuonDimens.Radius.xl,
+                    bottomEnd = AoyuonDimens.Radius.xl,
+                ),
+                elevation = AoyuonDimens.Spacing.lg,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(AoyuonDimens.Spacing.md),
+                ) {
+                    GlassContentPlate(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "会话",
+                                style = TextStyle(fontSize = AoyuonType.title),
+                                color = scheme.onSurface,
+                            )
+                            BarGlyph("‹", "收起侧边栏") { drawerOpen = false }
+                        }
+                        Text(
+                            text = if (sessions.isEmpty()) "还没有会话" else "${sessions.size} 个会话",
+                            style = TextStyle(fontSize = AoyuonType.caption),
+                            color = scheme.onSurfaceMuted,
+                            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+                        )
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = AoyuonDimens.Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xs),
+                        ) {
+                            sessions.forEach { session ->
+                                ListRow(
+                                    title = session.title,
+                                    detail = session.detail,
+                                    selected = session.id == opened?.id,
+                                    onClick = {
+                                        opened = session
+                                        tab = AppTab.Sessions
+                                        drawerOpen = false
+                                        Log.i(TAG, "SHELL_SESSION_OPEN id=${session.id}")
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun barTitle(tab: AppTab, opened: SessionSummary?): String = when {
+    tab == AppTab.Sessions && opened != null -> opened.title
+    tab == AppTab.Sessions -> "会话"
+    tab == AppTab.Bots -> "Bot"
+    else -> "设置"
+}
+
+private fun barSubtitle(tab: AppTab, opened: SessionSummary?, status: String, remoteStatus: String): String =
+    when {
+        tab == AppTab.Sessions && opened != null -> ""
+        tab == AppTab.Sessions -> status
+        tab == AppTab.Bots -> remoteStatus.ifEmpty { "PC 工具：未配置" }
+        else -> ""
+    }
+
+/** The session list on the first tab. Plain rows: they are painted into the recorded layer. */
+@Composable
+private fun SessionsBody(
+    sessions: List<SessionSummary>,
+    status: String,
+    onOpen: (SessionSummary) -> Unit,
+) {
+    if (sessions.isEmpty()) {
+        ListRow(title = "还没有会话", detail = status, selected = false, onClick = {})
+    } else {
+        sessions.forEach { session ->
+            ListRow(
+                title = session.title,
+                detail = session.detail,
+                selected = false,
+                onClick = { onOpen(session) },
+            )
+        }
+    }
+}
+
+/**
+ * What a session looks like once it is open. The rows and the input pill are here; the engine's
+ * streaming entries are not wired to this page yet, and it says so instead of showing an empty
+ * conversation that reads like a bug.
+ */
+@Composable
+private fun ConversationBody(session: SessionSummary, status: String) {
+    val scheme = LocalAoyuonSemantic.current
+    ListRow(title = session.title, detail = session.detail, selected = true, onClick = {})
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(
+            text = "会话正文还没有接进来",
+            style = TextStyle(fontSize = AoyuonType.body),
+            color = scheme.onSurface,
+        )
+        Text(
+            text = status.ifEmpty { "本页只经 :domain 取数" },
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+    }
+    val pill = RoundedCornerShape(percent = 50)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = AoyuonDimens.Spacing.sm)
+            .clip(pill)
+            .background(scheme.surface)
+            .border(AoyuonDimens.Spacing.xxs / 4, scheme.glassStroke, pill)
+            .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "输入消息…（引擎未连接）",
+            style = TextStyle(fontSize = AoyuonType.label),
+            color = scheme.onSurfaceMuted,
+        )
+    }
+}
+
+/** The Bot tab: the team needs the engine, and the PC workspace is the one live group here. */
+@Composable
+private fun BotsBody(
+    available: Boolean,
+    status: String,
+    onProbe: () -> Unit,
+    onWrite: () -> Unit,
+    onRead: () -> Unit,
+    onGitStatus: () -> Unit,
+) {
+    val scheme = LocalAoyuonSemantic.current
+    GlassContentPlate {
+        Text(text = "Bot 团队", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = "Bot 跟着本机引擎走：引擎没连上，就没有可用的 Bot。",
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "PC 工作区", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = "手机通过它读写 PC 上的文件、跑 git status。",
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+        RemoteToolsBlock(
+            available = available,
+            status = status,
+            onProbe = onProbe,
+            onWrite = onWrite,
+            onRead = onRead,
+            onGitStatus = onGitStatus,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm),
+        )
+    }
+}
+
+@Composable
+private fun SettingsBody(
+    dark: Boolean,
+    onDarkChange: (Boolean) -> Unit,
+    degraded: Boolean,
+    onDegradedChange: (Boolean) -> Unit,
+) {
+    val scheme = LocalAoyuonSemantic.current
+    GlassContentPlate {
+        Text(text = "外观", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        SettingSwitchRow("深色模式", dark, onDarkChange)
+        SettingSwitchRow("降级玻璃（省电）", degraded, onDegradedChange)
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "关于", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = "Aoyuon DSH · Android 客户端",
+            style = TextStyle(fontSize = AoyuonType.body),
+            color = scheme.onSurface,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
+        )
+        Text(
+            text = "Bot、引擎与 PC 工具共用同一套 :domain 出口。",
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val scheme = LocalAoyuonSemantic.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(AoyuonDimens.Size.rowHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = label, style = TextStyle(fontSize = AoyuonType.body), color = scheme.onSurface)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** One session row, opaque on purpose: text on glass measured 2.87:1 on the device. */
+@Composable
+private fun ListRow(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = LocalAoyuonSemantic.current
+    val shape = RoundedCornerShape(AoyuonDimens.Radius.md)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) scheme.accent.copy(alpha = SELECTED_TINT) else scheme.surface)
+            .border(AoyuonDimens.Spacing.xxs / 4, scheme.glassStroke, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(AoyuonDimens.Spacing.lg),
+    ) {
+        Column {
+            Text(
+                text = title,
+                style = TextStyle(fontSize = AoyuonType.body),
+                color = scheme.onSurface,
+            )
+            if (detail.isNotEmpty()) {
+                Text(
+                    text = detail,
+                    style = TextStyle(fontSize = AoyuonType.caption),
+                    color = scheme.onSurfaceMuted,
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+                )
+            }
+        }
+    }
+}
+
+/** A glyph on the bar. No icon dependency: the shell draws text and shapes only. */
+@Composable
+private fun BarGlyph(glyph: String, description: String, onClick: () -> Unit) {
+    val scheme = LocalAoyuonSemantic.current
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(AoyuonDimens.Spacing.xs),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = glyph,
+            style = TextStyle(fontSize = AoyuonType.title, fontWeight = FontWeight.Medium),
+            color = scheme.onSurface,
+        )
+    }
+}
+
+/** The bottom bar: three tabs, the selected one tinted. */
+@Composable
+private fun BottomTabBar(tab: AppTab, onSelect: (AppTab) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = LocalAoyuonSemantic.current
+    val bar = RoundedCornerShape(percent = 50)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.sm)
+            .clip(bar)
+            .background(scheme.surface)
+            .border(AoyuonDimens.Spacing.xxs / 4, scheme.glassStroke, bar)
+            .padding(AoyuonDimens.Spacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xxs),
+    ) {
+        AppTab.values().forEach { item ->
+            val selected = item == tab
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(bar)
+                    .background(
+                        if (selected) scheme.accent.copy(alpha = SELECTED_TINT) else Color.Transparent,
+                    )
+                    .clickable(role = Role.Tab) {
+                        onSelect(item)
+                        Log.i(TAG, "SHELL_TAB tab=${item.name}")
+                    }
+                    .height(AoyuonDimens.Size.rowHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = item.label,
+                    style = TextStyle(
+                        fontSize = AoyuonType.label,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    ),
+                    color = if (selected) scheme.accent else scheme.onSurfaceMuted,
+                )
+            }
+        }
+    }
+}
