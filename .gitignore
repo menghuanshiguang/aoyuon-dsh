@@ -12,3 +12,10 @@ local.properties
 *.keystore
 .env
 __pycache__/
+
+# 本机构建产物与探针脚本
+.build/
+.kotlin/
+**/.cxx/
+.devctl/
+tools/_*.py

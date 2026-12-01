@@ -24,7 +24,12 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -32,6 +37,8 @@ import java.util.zip.ZipInputStream;
 public final class EngineActivity extends Activity {
     private static final String TAG = "AoyuonEngine";
     private static final String CLIENT_TAG = "AoyuonClient";
+    private static final String PREFS = "dsh";
+    private static final String KEY_API = "api_key";
     private static final AtomicBoolean STARTED = new AtomicBoolean();
     private static volatile LocalEngineConnection connection;
     private TextView status;
@@ -50,7 +57,7 @@ public final class EngineActivity extends Activity {
         status.setText(connection != null ? "DSH 已连接" : STARTED.get() ? "Node 启动已触发" : "等待启动 DSH");
         Button start = new Button(this);
         start.setText("启动 DSH");
-        start.setOnClickListener(view -> launch(false, false, 0, ""));
+        start.setOnClickListener(view -> launch(false, false, 0, "", storedKey(), false));
         content.addView(status);
         content.addView(start);
         transcript = new LiveConversationView(this);
@@ -58,7 +65,7 @@ public final class EngineActivity extends Activity {
         scroll.addView(transcript);
         content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(content);
-        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("smoke", false)) launch(true, false, 0, "");
+        if (BuildConfig.DEBUG && getIntent().getBooleanExtra("smoke", false)) launch(true, false, 0, "", null, false);
         // The M2 handoff: boot the engine, then open the :ui session page on the same connection.
         if (BuildConfig.DEBUG && getIntent().getBooleanExtra("openUi", false)) {
             openUi = true;
@@ -70,7 +77,7 @@ public final class EngineActivity extends Activity {
                 Log.i(TAG, "Engine already connected; opening the page from this intent");
                 showSessionList();
             } else {
-                launch(false, false, 0, "");
+                launch(false, false, 0, "", storedKey(), false);
             }
         }
         if (BuildConfig.DEBUG && getIntent().getBooleanExtra("dsh", false)) {
@@ -80,26 +87,53 @@ public final class EngineActivity extends Activity {
                 updateStatus("无效的实测模型凭据通道");
                 return;
             }
-            launch(false, getIntent().getBooleanExtra("verifyMismatch", false), port, port == 0 ? "" : nonce);
+            launch(false, getIntent().getBooleanExtra("verifyMismatch", false), port, port == 0 ? "" : nonce, null, true);
         }
     }
 
-    private void launch(boolean nodeOnly, boolean verifyMismatch, int modelPort, String modelNonce) {
+    private void launch(boolean nodeOnly, boolean verifyMismatch, int modelPort, String modelNonce,
+                        String apiKey, boolean live) {
         if (!STARTED.compareAndSet(false, true)) return;
         updateStatus("正在启动引擎");
+        final KeyServer keyServer;
+        final int credentialPort;
+        final String credentialNonce;
+        if (!nodeOnly && !live && apiKey != null && !apiKey.trim().isEmpty()) {
+            String nonce = freshNonce();
+            try {
+                keyServer = new KeyServer(apiKey.trim(), nonce);
+            } catch (IOException error) {
+                Log.e(TAG, "Local credential channel failed", error);
+                updateStatus("本地凭据通道启动失败");
+                return;
+            }
+            credentialPort = keyServer.getPort();
+            credentialNonce = nonce;
+        } else {
+            keyServer = null;
+            credentialPort = modelPort;
+            credentialNonce = modelNonce;
+        }
         new Thread(() -> {
             try {
                 File state = new File(getFilesDir(), "engine-state");
                 ensureDirectory(new File(state, "tmp"));
+                File liveTest = new File(state, "aoyuon-live-test");
+                if (live) {
+                    if (!liveTest.isFile()) liveTest.createNewFile();
+                } else if (liveTest.exists() && !liveTest.delete()) {
+                    Log.w(TAG, "Could not clear the live test marker");
+                }
                 File runtime = getDir("engine-runtime", MODE_PRIVATE);
                 if (!nodeOnly) extractRuntime(runtime);
                 String entryName = nodeOnly ? "node-smoke.cjs" : "dsh-engine.mjs";
                 File entry = copyAsset(runtime, entryName);
                 if (!nodeOnly) copyAsset(runtime, "android.patch.yml");
-                if (modelPort != 0) {
+                if (credentialPort != 0) {
                     copyAsset(runtime, "live-credential.mjs");
-                    copyAsset(runtime, "live-read.patch.yml");
+                    if (live) copyAsset(runtime, "live-read.patch.yml");
                 }
+                if (keyServer != null) new Thread(keyServer, "aoyuon-key").start();
                 System.loadLibrary("aoyuon_engine");
                 String libraries = getApplicationInfo().nativeLibraryDir;
                 int code;
@@ -108,9 +142,9 @@ public final class EngineActivity extends Activity {
                 } else {
                     ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
                     try (ParcelFileDescriptor writer = pipe[1]) {
-                        new Thread(() -> connectClient(pipe[0], verifyMismatch, modelPort != 0), "aoyuon-client").start();
+                        new Thread(() -> connectClient(pipe[0], verifyMismatch, live), "aoyuon-client").start();
                         code = startNode(entry.getAbsolutePath(), state.getAbsolutePath(), libraries, writer.getFd(),
-                                modelPort, modelNonce);
+                                credentialPort, credentialNonce);
                     }
                 }
                 Log.i(TAG, "node exit=" + code);
@@ -120,6 +154,62 @@ public final class EngineActivity extends Activity {
                 updateStatus("Node 启动失败，详见 logcat");
             }
         }, "aoyuon-node").start();
+    }
+
+    /** The owner's model key, entered on the settings page; empty means no key entered yet. */
+    private String storedKey() {
+        String key = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_API, "");
+        return key == null ? "" : key.trim();
+    }
+
+    private static String freshNonce() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        StringBuilder hex = new StringBuilder(64);
+        for (byte value : bytes) hex.append(String.format("%02x", value));
+        return hex.toString();
+    }
+
+    /**
+     * The one bounded credential handoff the engine asks for: it connects to the loopback port and
+     * sends the nonce first, and only then receives the key. Single connection, single use.
+     */
+    private static final class KeyServer implements Runnable {
+        private final String key;
+        private final String nonce;
+        private final ServerSocket server;
+
+        KeyServer(String key, String nonce) throws IOException {
+            this.key = key;
+            this.nonce = nonce;
+            this.server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+            this.server.setSoTimeout(30_000);
+        }
+
+        int getPort() {
+            return server.getLocalPort();
+        }
+
+        @Override public void run() {
+            try (ServerSocket socket = server; Socket client = socket.accept()) {
+                client.setSoTimeout(10_000);
+                byte[] expected = (nonce + "\n").getBytes(StandardCharsets.US_ASCII);
+                byte[] received = new byte[expected.length];
+                InputStream input = client.getInputStream();
+                int read = 0;
+                while (read < received.length) {
+                    int count = input.read(received, read, received.length - read);
+                    if (count < 0) return;
+                    read += count;
+                }
+                if (!Arrays.equals(expected, received)) return;
+                OutputStream output = client.getOutputStream();
+                output.write(key.getBytes(StandardCharsets.US_ASCII));
+                output.close();
+            } catch (IOException error) {
+                Log.e(TAG, "Local credential handoff failed", error);
+            }
+        }
     }
 
     private void connectClient(ParcelFileDescriptor reader, boolean verifyMismatch, boolean live) {

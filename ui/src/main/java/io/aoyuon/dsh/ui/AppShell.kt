@@ -1,5 +1,6 @@
 package io.aoyuon.dsh.ui
 
+import android.content.Context
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -464,10 +466,33 @@ private fun SettingsBody(
     onDegradedChange: (Boolean) -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
+    val prefs = LocalContext.current.getSharedPreferences("dsh", Context.MODE_PRIVATE)
+    var apiKey by remember { mutableStateOf(prefs.getString("api_key", "").orEmpty()) }
     GlassContentPlate {
         Text(text = "外观", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
         SettingSwitchRow("深色模式", dark, onDarkChange)
         SettingSwitchRow("降级玻璃（省电）", degraded, onDegradedChange)
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "模型", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = "DeepSeek API Key 只存在本机，由设备内引擎在启动时读取。",
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+        TextField(
+            value = apiKey,
+            onValueChange = {
+                apiKey = it
+                prefs.edit().putString("api_key", it.trim()).apply()
+            },
+            placeholder = { Text(text = "sk-…", fontSize = AoyuonType.caption) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = AoyuonDimens.Spacing.sm),
+            singleLine = true,
+        )
     }
     GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
         Text(text = "关于", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)

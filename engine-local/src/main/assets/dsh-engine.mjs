@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,9 +82,15 @@ try {
     phase = 'live model credential handoff';
     const { receiveApiKey } = await import('./live-credential.mjs');
     process.env.DEEPSEEK_API_KEY = await receiveApiKey(livePort, process.argv[6] ?? '');
-    patchFiles.push(join(root, 'live-read.patch.yml'));
-    // The prompt never contains this fresh marker. A successful read proves real tool execution.
-    writeFileSync(join(state, 'aoyuon-m1-fixture.txt'), `AOYUON_M1_FIXTURE=${randomBytes(12).toString('hex')}\n`, { mode: 0o600 });
+    // The launch that proves the model round-trip asks for the read-only fixture preset and a
+    // fresh marker file. A normal launch only needs the key handed in above: the owner's own
+    // conversations keep the full tool set.
+    if (existsSync(join(state, 'aoyuon-live-test'))) {
+      const livePatch = join(root, 'live-read.patch.yml');
+      if (existsSync(livePatch)) patchFiles.push(livePatch);
+      // The prompt never contains this fresh marker. A successful read proves real tool execution.
+      writeFileSync(join(state, 'aoyuon-m1-fixture.txt'), `AOYUON_M1_FIXTURE=${randomBytes(12).toString('hex')}\n`, { mode: 0o600 });
+    }
   }
   phase = 'profile startup';
   // DSH's credential resolver uses the frozen launch environment. Keep the CI
