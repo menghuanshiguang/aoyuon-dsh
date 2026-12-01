@@ -29,10 +29,17 @@ after(async () => {
   if (workspace) await rm(workspace, { recursive: true, force: true });
 });
 
+const OPERATOR_TOKEN = "operator-token-0123456789";
+
 function server({ allowedTools = ["fs.write", "fs.read", "shell.exec"] } = {}) {
-  const tokens = new TokenStore().grant(DEVICE_TOKEN, { device: "unit", allowedTools });
+  const tokens = new TokenStore()
+    .grant(DEVICE_TOKEN, { device: "unit", allowedTools })
+    .grant(OPERATOR_TOKEN, { device: "operator", allowedTools: [], admin: true });
   return { handle: createServer({ root: workspace, tokens }), tokens };
 }
+
+const control = (handle, method, params) =>
+  handle({ jsonrpc: "2.0", id: 99, method, params });
 
 const call = (handle, name, args, token = DEVICE_TOKEN) =>
   handle({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args, _meta: { token } } });
@@ -128,6 +135,45 @@ describe("workspace confinement", () => {
     const { handle } = server();
     const response = await call(handle, "fs.write", { path: `../${workspace.split("/").pop()}-evil/x.txt`, content: "x" });
     assert.equal(payload(response).code, "PATH_OUTSIDE_WORKSPACE");
+  });
+});
+
+describe("R1-4 over the wire: revocation is a control method", () => {
+  test("the operator revokes, and the very next call from that device is refused", async () => {
+    const { handle } = server();
+
+    const first = await call(handle, "fs.write", { path: "wire/one.txt", content: "one\n" });
+    assert.equal(first.result.isError, false, "the token works before the revoke");
+
+    const revoked = await control(handle, "aoyuon.revokeToken", {
+      token: DEVICE_TOKEN,
+      _meta: { token: OPERATOR_TOKEN },
+    });
+    assert.deepEqual(revoked.result, { revoked: true, remaining: 1 });
+
+    const second = await call(handle, "fs.write", { path: "wire/two.txt", content: "two\n" });
+    assert.equal(second.result.isError, true);
+    assert.equal(payload(second).code, "UNAUTHORIZED");
+  });
+
+  test("a device token cannot revoke anything, including itself", async () => {
+    const { handle } = server();
+    const attempt = await control(handle, "aoyuon.revokeToken", {
+      token: DEVICE_TOKEN,
+      _meta: { token: DEVICE_TOKEN },
+    });
+    assert.equal(payload(attempt).code, "TOOL_NOT_ALLOWED");
+
+    const stillWorks = await call(handle, "fs.read", { path: "does-not-exist.txt" });
+    assert.equal(payload(stillWorks).code, "ENOENT", "the device token is untouched");
+  });
+
+  test("the control method is not advertised to the phone", async () => {
+    const { handle } = server();
+    const list = await handle({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} });
+    const names = list.result.tools.map((tool) => tool.name);
+    assert.ok(!names.includes("aoyuon.revokeToken"), "the phone must not see the control method");
+    assert.deepEqual(names, TOOLS.map((tool) => tool.name));
   });
 });
 

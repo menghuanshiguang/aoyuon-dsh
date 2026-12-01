@@ -17,12 +17,18 @@ import { RelayError } from "./tools/fs.mjs";
 export class TokenStore {
   #grants = new Map();
 
-  /** Register (or replace) a token's grant. `allowedTools` is a list of tool names, `*` for all. */
-  grant(token, { device = "unknown", allowedTools = [] } = {}) {
+  /**
+   * Register (or replace) a token's grant. `allowedTools` is a list of tool names, `*` for all.
+   *
+   * `admin: true` marks the PC operator's own token. It is the only thing allowed to revoke another
+   * token, because `docs/04 §六` puts the trust boundary on the PC: a lost phone must not be able to
+   * un-revoke itself, and the phone's token must never be able to revoke the operator's.
+   */
+  grant(token, { device = "unknown", allowedTools = [], admin = false } = {}) {
     if (typeof token !== "string" || token.length < 16) {
       throw new RelayError("BAD_ARGUMENT", "token must be a string of at least 16 characters");
     }
-    this.#grants.set(token, { device, allowedTools: new Set(allowedTools) });
+    this.#grants.set(token, { device, allowedTools: new Set(allowedTools), admin });
     return this;
   }
 
@@ -37,6 +43,18 @@ export class TokenStore {
   /** The next call after this must fail. That is the whole point of the method above. */
   isRevoked(token) {
     return !this.#grants.has(token);
+  }
+
+  /** Returns the grant only when that token is the PC operator's. */
+  authorizeAdmin(token) {
+    const grant = this.#grants.get(token);
+    if (!grant) {
+      throw new RelayError("UNAUTHORIZED", "token is not registered or has been revoked");
+    }
+    if (!grant.admin) {
+      throw new RelayError("TOOL_NOT_ALLOWED", "only the PC operator's token may revoke tokens");
+    }
+    return grant;
   }
 
   /** Throws `UNAUTHORIZED` or `TOOL_NOT_ALLOWED`; returns the grant otherwise. */

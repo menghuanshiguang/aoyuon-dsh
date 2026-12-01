@@ -12,9 +12,11 @@
  *
  *   AOYUON_RELAY_ROOT    workspace root the tools are confined to (default: cwd)
  *   AOYUON_RELAY_TOKEN   a single token granted `*`, for the first run and for the tests
+ *   AOYUON_RELAY_ADMIN_TOKEN  the operator's token; the only one allowed to call aoyuon.revokeToken
  */
 
 import { createInterface } from "node:readline";
+import { createServer as createNetServer } from "node:net";
 import { TokenStore } from "./auth.mjs";
 import { RelayError, readFileTool, writeFileTool } from "./tools/fs.mjs";
 import { shellExecTool } from "./tools/shell.mjs";
@@ -64,6 +66,16 @@ export const TOOLS = [
   },
 ];
 
+/**
+ * The control method. `docs/04 §六` says revocation is a PC-side action, and `验收员` found the gap
+ * that made R1-4 unprovable over the wire: the stream only had initialize / tools.list / tools.call,
+ * so there was no way to revoke anything except by reaching into the process.
+ *
+ * It is a method rather than a tool on purpose: a tool would show up in `tools/list` and the phone
+ * would see it. This one is never listed, and only the operator's token may call it.
+ */
+const CONTROL_REVOKE = "aoyuon.revokeToken";
+
 const HANDLERS = {
   "fs.write": (root, args) => writeFileTool(root, args),
   "fs.read": (root, args) => readFileTool(root, args),
@@ -95,6 +107,13 @@ export function createServer({ root, tokens }) {
       }
       if (method === "tools/list") {
         return reply({ tools: TOOLS });
+      }
+      if (method === CONTROL_REVOKE) {
+        const operator = params._meta?.token ?? "";
+        tokens.authorizeAdmin(operator);
+        const target = params.token;
+        const existed = tokens.revoke(target);
+        return reply({ revoked: existed, remaining: tokens.size });
       }
       if (method === "tools/call") {
         const name = params.name;
@@ -134,22 +153,72 @@ export function main() {
   } else {
     tokens.grant(token, { device: "env", allowedTools: ["*"] });
   }
+  const adminToken = process.env.AOYUON_RELAY_ADMIN_TOKEN;
+  if (adminToken) {
+    // The operator's own token: never given out to a phone, only used to revoke one.
+    tokens.grant(adminToken, { device: "operator", allowedTools: [], admin: true });
+  }
   const handle = createServer({ root, tokens });
   process.stderr.write(`aoyuon-relay-server ready root=${root} tokens=${tokens.size}\n`);
 
-  const lines = createInterface({ input: process.stdin, terminal: false });
+  // One line in, one line out - the same framing over every transport, so `docs/04 §五`'s
+  // "pluggable" is a property of this pump rather than of each loop.
+  const spec = process.env.AOYUON_RELAY_LISTEN;
+  if (spec) {
+    const cut = spec.lastIndexOf(":");
+    const host = cut > 0 ? spec.slice(0, cut) : "127.0.0.1";
+    const port = Number(cut > 0 ? spec.slice(cut + 1) : spec);
+    if (!Number.isInteger(port) || port < 0) {
+      process.stderr.write(`AOYUON_RELAY_LISTEN is not host:port: ${spec}\n`);
+      process.exitCode = 2;
+      return;
+    }
+    const server = listen({ root, tokens, host, port });
+    server.on("listening", () => {
+      process.stderr.write(
+        `aoyuon-relay-server listening ${host}:${server.address().port} root=${root} tokens=${tokens.size}\n`,
+      );
+    });
+    return;
+  }
+
+  pump(process.stdin, process.stdout, handle);
+}
+
+/** Framing: newline-delimited JSON-RPC. The transport decides where the bytes come from. */
+export function pump(input, output, handle) {
+  const lines = createInterface({ input, terminal: false });
   lines.on("line", async (line) => {
     if (!line.trim()) return;
     let request;
     try {
       request = JSON.parse(line);
     } catch {
-      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }) + "\n");
+      output.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }) + "\n");
       return;
     }
     const response = await handle(request);
-    process.stdout.write(JSON.stringify(response) + "\n");
+    output.write(JSON.stringify(response) + "\n");
   });
+  return lines;
+}
+
+/**
+ * The socket half of `docs/04 §五`. The phone cannot spawn a process on the PC, so `stdio` alone can
+ * never carry a device call; this is the transport the phone actually uses.
+ *
+ * Binding defaults to `127.0.0.1` unless the caller names a host: a relay that becomes reachable from
+ * the whole network because of a default is how a workspace exposure happens by accident.
+ */
+export function listen({ root, tokens, host = "127.0.0.1", port = 0 }) {
+  const handle = createServer({ root, tokens });
+  const server = createNetServer((socket) => {
+    socket.setEncoding("utf8");
+    socket.on("error", () => socket.destroy());
+    pump(socket, socket, handle);
+  });
+  server.listen(port, host);
+  return server;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
