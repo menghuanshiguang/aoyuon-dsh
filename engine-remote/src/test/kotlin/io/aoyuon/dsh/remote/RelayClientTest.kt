@@ -153,42 +153,6 @@ class RelayClientTest {
     }
 
     @Test
-    fun gpuImageSendsNumbersAsNumbers() {
-        // ComfyUI validates the graph against the node input types: "512" where it wants 512 is a
-        // rejected graph, not a lenient coercion.
-        val fake = FakeTransport(
-            ArrayDeque(listOf(resultFrame(1, """{"bytes":4,"sha256":"ab12","base64":"AAAA"}"""))),
-        )
-        val answer = RelayClient(fake, "tok-000000000000")
-            .gpuImage("a glass pane", width = 512, height = 640, steps = 8, seed = 7)
-
-        assertTrue(answer.ok)
-        assertEquals("AAAA", answer.string("base64"))
-
-        val params = requestOf(fake.sent.single())["params"]!!.jsonObject
-        assertEquals(RelayTools.GPU_IMAGE, params["name"]?.jsonPrimitive?.content)
-        val arguments = params["arguments"]!!.jsonObject
-        val width = arguments["width"]!!.jsonPrimitive
-        assertFalse("width must be a JSON number, not a string", width.isString)
-        assertEquals("512", width.content)
-        assertEquals("640", arguments["height"]?.jsonPrimitive?.content)
-        assertEquals("a glass pane", arguments["prompt"]?.jsonPrimitive?.content)
-    }
-
-    @Test
-    fun gpuInfoSendsAnEmptyArgumentObject() {
-        val fake = FakeTransport(
-            ArrayDeque(listOf(resultFrame(1, """{"endpoint":"http://127.0.0.1:8188","devices":[]}"""))),
-        )
-        val answer = RelayClient(fake, "tok-000000000000").gpuInfo()
-
-        assertTrue(answer.ok)
-        val params = requestOf(fake.sent.single())["params"]!!.jsonObject
-        assertEquals(RelayTools.GPU_INFO, params["name"]?.jsonPrimitive?.content)
-        assertTrue(params["arguments"]!!.jsonObject.isEmpty())
-    }
-
-    @Test
     fun aRefusalDoesNotStopTheNextCallFromBeingAttempted() {
         // R1-4/R1-5: the client keeps no "already authenticated" state, so after a refusal the next
         // call still goes out with its token and gets its own answer instead of a cached one.

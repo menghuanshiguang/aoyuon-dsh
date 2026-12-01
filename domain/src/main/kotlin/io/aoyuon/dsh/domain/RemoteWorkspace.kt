@@ -69,11 +69,6 @@ class RemoteWorkspace(
 
     fun gitStatus(): RemoteCall = call { it.gitStatus() }
 
-    fun gpuInfo(): RemoteCall = call { it.gpuInfo() }
-
-    /** M4-R3: the phone asks, the PC renders, the bytes come back in `fields["base64"]`. */
-    fun gpuImage(prompt: String): RemoteCall = call { it.gpuImage(prompt) }
-
     private fun call(operation: (RelayClient) -> RelayResult): RemoteCall {
         val active = client ?: RelayClient(openTransport(), token).also { client = it }
         val outcome = RemoteCall.of(operation(active))
