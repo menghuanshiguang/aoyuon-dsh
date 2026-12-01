@@ -23,6 +23,7 @@ import io.aoyuon.dsh.domain.RemoteWorkspaces
 import io.aoyuon.dsh.domain.SessionCatalog
 import io.aoyuon.dsh.domain.SessionCatalogReport
 import io.aoyuon.dsh.domain.SessionSummary
+import java.io.File
 
 /**
  * The page reads `:domain` and nothing below it. Two paths, both labelled on screen:
@@ -64,8 +65,7 @@ class SessionActivity : ComponentActivity() {
         val shellSidebar = intent?.getBooleanExtra(EXTRA_SHELL_SIDEBAR, false) == true
         val shellSession = intent?.getStringExtra(EXTRA_SHELL_SESSION)?.takeIf { it.isNotEmpty() }
         val shellPrompt = intent?.getStringExtra(EXTRA_SHELL_PROMPT)?.takeIf { it.isNotEmpty() }
-        Log.i(
-            TAG,
+        evidence(
             "SHELL_START tab=${shellTab.name} sidebar=$shellSidebar session=${if (shellSession == null) "none" else "set"}" +
                 " prompt=${if (shellPrompt == null) "none" else shellPrompt.length}",
         )
@@ -194,6 +194,20 @@ class SessionActivity : ComponentActivity() {
     }
 
     /**
+     * One line of evidence per step, in the scratch directory the device executor is allowed to
+     * read. Logcat is not usable for this on the phone in hand: a tag filter returns nothing and the
+     * unfiltered tail is thousands of vendor lines a minute. The file is what survives that.
+     */
+    private fun evidence(line: String) {
+        Log.i(TAG, line)
+        runCatching {
+            val dir = File(DEVICE_DIR)
+            if (!dir.isDirectory && !dir.mkdirs()) return@runCatching
+            File(dir, EVIDENCE_FILE).appendText(line + "\n")
+        }
+    }
+
+    /**
      * The conversation page's rows come from :domain's own observer interface, so :ui never reads a
      * Session event itself. Rows replace by id, which is what makes a streamed assistant row grow in
      * place instead of stacking one row per chunk.
@@ -233,27 +247,25 @@ class SessionActivity : ComponentActivity() {
         val connection = LocalEngineAccess.current()
         if (connection == null) {
             conversationStatus.value = "没有本地引擎连接，这页发不出去"
-            Log.e(TAG, "CONVERSATION_NO_ENGINE")
+            evidence("CONVERSATION_NO_ENGINE")
             return
         }
         conversationStatus.value = "已发送，等回复…"
-        Log.i(TAG, "CONVERSATION_SEND session=$rawSessionId chars=${text.length}")
+        evidence("CONVERSATION_SEND session=$rawSessionId chars=${text.length}")
         Thread({
             val outcome = runCatching { connection.sendPrompt(rawSessionId, text, liveObserver) }
             main.post {
                 outcome.fold(
                     { reply ->
                         conversationStatus.value = "回复已收到 · 增量 ${reply.deltas} · ${reply.text.length} 字"
-                        Log.i(
-                            TAG,
+                        evidence(
                             "CONVERSATION_REPLY session=${reply.sessionId} turn=${reply.turn}" +
                                 " deltas=${reply.deltas} chars=${reply.text.length}",
                         )
                     },
                     { error ->
                         conversationStatus.value = "发送失败：${error.javaClass.simpleName}"
-                        Log.e(
-                            TAG,
+                        evidence(
                             "CONVERSATION_FAILED ${error.javaClass.simpleName} " +
                                 (error.message?.take(SAFE_DETAIL_MAX) ?: "no message"),
                         )
@@ -337,6 +349,10 @@ class SessionActivity : ComponentActivity() {
         const val ENGINE_ID_PREFIX = "engine:"
 
         const val SAFE_DETAIL_MAX = 120
+
+        /** The one directory the device executor may read; install makes it writable for us. */
+        const val DEVICE_DIR = "/data/local/tmp/aoyuon"
+        const val EVIDENCE_FILE = "conversation.log"
 
         // M4-R1: the operator hands these in; there is no default address and no default token.
         const val EXTRA_RELAY_HOST = "aoyuon.relay.host"

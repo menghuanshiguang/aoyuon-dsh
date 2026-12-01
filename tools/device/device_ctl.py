@@ -315,9 +315,9 @@ def do_install(channel, options):
         # Keep whatever arrived last time. The release asset answers Range requests, so `-C -`
         # continues instead of starting the 228 MB again, and --retry rides out a transfer that the
         # link truncates. rc=18 (partial file) is what a dropped connection looks like here.
-        channel.shell(f"mkdir -p {DEVICE_DIR} && rm -f {DEVICE_SHOT}")
+        channel.shell(f"mkdir -p {DEVICE_DIR} && chmod 0777 {DEVICE_DIR} && rm -f {DEVICE_SHOT} {DEVICE_DIR}/conversation.log")
     else:
-        channel.shell(f"mkdir -p {DEVICE_DIR} && rm -f {DEVICE_APK} {DEVICE_SHOT}")
+        channel.shell(f"mkdir -p {DEVICE_DIR} && chmod 0777 {DEVICE_DIR} && rm -f {DEVICE_APK} {DEVICE_SHOT} {DEVICE_DIR}/conversation.log")
     started = time.monotonic()
     # curl's exit code comes back as stdout: the transport turns a non-zero rc into an exception,
     # and the code itself is what tells a 404 from an unreachable host.
