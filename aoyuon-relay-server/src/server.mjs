@@ -17,9 +17,12 @@
 
 import { createInterface } from "node:readline";
 import { createServer as createNetServer } from "node:net";
+import { pathToFileURL } from "node:url";
 import { TokenStore } from "./auth.mjs";
 import { RelayError, readFileTool, writeFileTool } from "./tools/fs.mjs";
 import { shellExecTool } from "./tools/shell.mjs";
+import { pythonExecTool } from "./tools/python.mjs";
+import { gpuImageTool, gpuInfoTool } from "./tools/gpu.mjs";
 
 export const PROTOCOL_VERSION = "2024-11-05";
 
@@ -64,6 +67,32 @@ export const TOOLS = [
       },
     },
   },
+  {
+    name: "python.exec",
+    description: "Run a Python snippet with the PC's own interpreter and report the version it used.",
+    inputSchema: {
+      type: "object",
+      required: ["code"],
+      properties: {
+        code: { type: "string" },
+        cwd: { type: "string" },
+        timeoutMs: { type: "integer", minimum: 1 },
+      },
+    },
+  },
+  {
+    name: "gpu.info",
+    description: "Report the PC's NVIDIA GPU: name, total memory and driver version.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "gpu.image",
+    description: "Draw a PNG with the PC's Pillow and return it as base64 so it can land on the phone.",
+    inputSchema: {
+      type: "object",
+      properties: { text: { type: "string" }, file: { type: "string" } },
+    },
+  },
 ];
 
 /**
@@ -80,6 +109,9 @@ const HANDLERS = {
   "fs.write": (root, args) => writeFileTool(root, args),
   "fs.read": (root, args) => readFileTool(root, args),
   "shell.exec": (root, args) => shellExecTool(root, args),
+  "python.exec": (root, args) => pythonExecTool(root, args),
+  "gpu.info": (root) => gpuInfoTool(root),
+  "gpu.image": (root, args) => gpuImageTool(root, args),
 };
 
 /**
@@ -221,6 +253,6 @@ export function listen({ root, tokens, host = "127.0.0.1", port = 0 }) {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }

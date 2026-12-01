@@ -92,6 +92,9 @@ fun AoyuonApp(
     onRemoteWrite: () -> Unit = {},
     onRemoteRead: () -> Unit = {},
     onRemoteGitStatus: () -> Unit = {},
+    onRemotePython: () -> Unit = {},
+    onRemoteGpuInfo: () -> Unit = {},
+    onRemoteGpuImage: () -> Unit = {},
     dark: Boolean = false,
     onDarkChange: (Boolean) -> Unit = {},
     degraded: Boolean = false,
@@ -167,6 +170,9 @@ fun AoyuonApp(
                             onWrite = onRemoteWrite,
                             onRead = onRemoteRead,
                             onGitStatus = onRemoteGitStatus,
+                            onPython = onRemotePython,
+                            onGpuInfo = onRemoteGpuInfo,
+                            onGpuImage = onRemoteGpuImage,
                         )
                         else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange)
                     }
@@ -427,6 +433,9 @@ private fun BotsBody(
     onWrite: () -> Unit,
     onRead: () -> Unit,
     onGitStatus: () -> Unit,
+    onPython: () -> Unit,
+    onGpuInfo: () -> Unit,
+    onGpuImage: () -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     GlassContentPlate {
@@ -453,6 +462,9 @@ private fun BotsBody(
             onWrite = onWrite,
             onRead = onRead,
             onGitStatus = onGitStatus,
+            onPython = onPython,
+            onGpuInfo = onGpuInfo,
+            onGpuImage = onGpuImage,
             modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm),
         )
     }

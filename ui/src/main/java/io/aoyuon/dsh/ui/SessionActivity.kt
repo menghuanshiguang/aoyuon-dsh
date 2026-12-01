@@ -112,6 +112,9 @@ class SessionActivity : ComponentActivity() {
                             onRemoteWrite = ::writeThroughRelay,
                             onRemoteRead = ::readThroughRelay,
                             onRemoteGitStatus = ::gitStatusThroughRelay,
+                            onRemotePython = ::pythonThroughRelay,
+                            onRemoteGpuInfo = ::gpuInfoThroughRelay,
+                            onRemoteGpuImage = ::gpuImageThroughRelay,
                             dark = darkMode.value,
                             onDarkChange = { enabled ->
                                 darkMode.value = enabled
@@ -166,6 +169,48 @@ class SessionActivity : ComponentActivity() {
     private fun readThroughRelay() = relayCall("读") { it.read(RELAY_FILE) }
 
     private fun gitStatusThroughRelay() = relayCall("git status") { it.gitStatus() }
+
+    /** R2: the PC's interpreter, and the version it reports. */
+    private fun pythonThroughRelay() = relayCall("Python") {
+        it.python("import sys; print(sys.version.split()[0])")
+    }
+
+    /** R3: the card's name, over the relay. */
+    private fun gpuInfoThroughRelay() = relayCall("显卡") { it.gpuInfo() }
+
+    /** R3: the PC draws, the phone keeps. */
+    private fun gpuImageThroughRelay() {
+        val active = workspace
+        if (active == null) {
+            remoteStatus.value = "PC 工具：未配置"
+            return
+        }
+        remoteStatus.value = "出图 进行中…"
+        Thread({
+            val outcome = runCatching { active.gpuImage() }.getOrElse {
+                RemoteCall(ok = false, code = "UI_ERROR", message = it.javaClass.simpleName)
+            }
+            main.post {
+                remoteAvailable.value = active.available
+                val saved = if (outcome.ok) saveGpuImage(outcome) else null
+                remoteStatus.value = if (saved != null) "出图成功：$saved" else describe("出图", outcome)
+                Log.i(
+                    TAG,
+                    "RELAY_CALL label=出图 ok=${outcome.ok} code=${outcome.code ?: "-"} available=${active.available}",
+                )
+            }
+        }, "aoyuon-relay").start()
+    }
+
+    /** R3: the bytes the PC drew, kept in the app's own external files directory. */
+    private fun saveGpuImage(outcome: RemoteCall): String? = runCatching {
+        val base64 = outcome.fields["base64"] ?: return@runCatching null
+        val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+        val dir = getExternalFilesDir(null) ?: return@runCatching null
+        val file = File(dir, "gpu-image.png")
+        file.writeBytes(bytes)
+        "gpu-image.png ${bytes.size} B"
+    }.getOrNull()
 
     /**
      * Every PC call goes off the main thread: the transport blocks, and a screen that waits on a

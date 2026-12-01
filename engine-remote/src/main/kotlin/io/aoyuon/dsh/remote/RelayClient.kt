@@ -37,6 +37,21 @@ class RelayClient(
 
     fun gitStatus(): RelayResult = shell("git status")
 
+    /** R2: run a Python snippet on the PC's own interpreter. */
+    fun python(code: String): RelayResult = exchange { id ->
+        RelayProtocol.pythonExecRequest(id, code, token)
+    }
+
+    /** R3: ask the PC's card for its name, memory and driver. */
+    fun gpuInfo(): RelayResult = exchange { id ->
+        RelayProtocol.gpuInfoRequest(id, token)
+    }
+
+    /** R3: have the PC draw the picture and bring the bytes back. */
+    fun gpuImage(text: String = "Aoyuon"): RelayResult = exchange { id ->
+        RelayProtocol.gpuImageRequest(id, text, token)
+    }
+
     /**
      * The operator action, not a tool: `aoyuon.revokeToken { token }` with the operator's token.
      *

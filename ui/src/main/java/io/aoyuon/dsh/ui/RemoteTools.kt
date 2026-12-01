@@ -41,6 +41,9 @@ internal fun RemoteToolsBlock(
     onWrite: () -> Unit,
     onRead: () -> Unit,
     onGitStatus: () -> Unit,
+    onPython: () -> Unit = {},
+    onGpuInfo: () -> Unit = {},
+    onGpuImage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scheme = LocalAoyuonSemantic.current
@@ -50,14 +53,21 @@ internal fun RemoteToolsBlock(
             style = TextStyle(fontSize = AoyuonType.caption),
             color = scheme.onSurfaceMuted,
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xs),
-            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
-        ) {
-            RemoteToolButton("探测 PC", enabled = true, onClick = onProbe)
-            RemoteToolButton("写", available, onWrite)
-            RemoteToolButton("读", available, onRead)
-            RemoteToolButton("git status", available, onGitStatus)
+        Column(Modifier.padding(top = AoyuonDimens.Spacing.xs)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xs)) {
+                RemoteToolButton("探测 PC", enabled = true, onClick = onProbe)
+                RemoteToolButton("写", available, onWrite)
+                RemoteToolButton("读", available, onRead)
+                RemoteToolButton("git status", available, onGitStatus)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xs),
+                modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
+            ) {
+                RemoteToolButton("Python", available, onPython)
+                RemoteToolButton("显卡", available, onGpuInfo)
+                RemoteToolButton("出图", available, onGpuImage)
+            }
         }
     }
 }

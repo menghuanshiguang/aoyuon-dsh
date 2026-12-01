@@ -25,7 +25,10 @@ export function shellExecTool(root, { cmd, cwd = ".", timeoutMs, maxBytes } = {}
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
 
   return new Promise((resolvePromise, reject) => {
-    const child = spawn("/bin/sh", ["-c", cmd], { cwd: workdir, env: process.env });
+    const windows = process.platform === "win32";
+    const shell = windows ? process.env.ComSpec || "cmd.exe" : "/bin/sh";
+    const shellArgs = windows ? ["/d", "/s", "/c", cmd] : ["-c", cmd];
+    const child = spawn(shell, shellArgs, { cwd: workdir, env: process.env, windowsHide: true });
     let stdout = "";
     let stderr = "";
     let truncated = false;

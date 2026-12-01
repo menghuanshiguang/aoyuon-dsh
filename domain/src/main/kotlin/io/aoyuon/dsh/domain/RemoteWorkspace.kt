@@ -69,6 +69,15 @@ class RemoteWorkspace(
 
     fun gitStatus(): RemoteCall = call { it.gitStatus() }
 
+    /** R2: the PC's interpreter. */
+    fun python(code: String): RemoteCall = call { it.python(code) }
+
+    /** R3: the PC's card. */
+    fun gpuInfo(): RemoteCall = call { it.gpuInfo() }
+
+    /** R3: the PC draws, the phone keeps. */
+    fun gpuImage(text: String = "Aoyuon"): RemoteCall = call { it.gpuImage(text) }
+
     private fun call(operation: (RelayClient) -> RelayResult): RemoteCall {
         val active = client ?: RelayClient(openTransport(), token).also { client = it }
         val outcome = RemoteCall.of(operation(active))

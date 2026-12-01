@@ -32,8 +32,11 @@ object RelayTools {
     const val FS_WRITE = "fs.write"
     const val FS_READ = "fs.read"
     const val SHELL_EXEC = "shell.exec"
+    const val PYTHON_EXEC = "python.exec"
+    const val GPU_INFO = "gpu.info"
+    const val GPU_IMAGE = "gpu.image"
 
-    val all = listOf(FS_WRITE, FS_READ, SHELL_EXEC)
+    val all = listOf(FS_WRITE, FS_READ, SHELL_EXEC, PYTHON_EXEC, GPU_INFO, GPU_IMAGE)
 }
 
 /** The five codes from `docs/17 §三`, plus the filesystem errnos the server passes through. */
@@ -124,6 +127,18 @@ object RelayProtocol {
 
     fun shellRequest(id: Long, cmd: String, token: String): String =
         toolsCall(id, RelayTools.SHELL_EXEC, mapOf("cmd" to cmd), token)
+
+    /** R2: the PC's own interpreter answers, so the version it prints is the PC's. */
+    fun pythonExecRequest(id: Long, code: String, token: String): String =
+        toolsCall(id, RelayTools.PYTHON_EXEC, mapOf("code" to code), token)
+
+    /** R3: the card answers with its name, not with a picture. */
+    fun gpuInfoRequest(id: Long, token: String): String =
+        toolsCall(id, RelayTools.GPU_INFO, emptyMap(), token)
+
+    /** R3: the PC draws the PNG and hands the bytes back for the phone to keep. */
+    fun gpuImageRequest(id: Long, text: String, token: String): String =
+        toolsCall(id, RelayTools.GPU_IMAGE, mapOf("text" to text), token)
 
     /**
      * The revoke frame. `token` is the one being dropped, `_meta.token` is the operator's.
