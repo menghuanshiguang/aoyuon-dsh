@@ -1,0 +1,4 @@
+SHELL_START tab=Sessions sidebar=false session=none prompt=12
+UI_DOMAIN rows=1 listed=1 created=session-af4b9bc7-40e2-4227-acbd-b3f7a028dea0
+CONVERSATION_SEND session=session-af4b9bc7-40e2-4227-acbd-b3f7a028dea0 chars=12
+CONVERSATION_REPLY session=session-af4b9bc7-40e2-4227-acbd-b3f7a028dea0 turn=0 deltas=36 chars=69
