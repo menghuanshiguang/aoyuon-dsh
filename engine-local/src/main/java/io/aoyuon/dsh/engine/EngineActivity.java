@@ -263,6 +263,10 @@ public final class EngineActivity extends Activity {
                 }
             }
         }
+        // The perf scenario has to survive the EngineActivity hop, or `am start --es aoyuon.scenario`
+        // dies here instead of reaching SessionActivity (docs/15 §5 item 6).
+        String scenario = getIntent().getStringExtra("aoyuon.scenario");
+        if (scenario != null && !scenario.isEmpty()) page.putExtra("aoyuon.scenario", scenario);
         try {
             startActivity(page);
             Log.i(TAG, "Opened the :ui session page on the local engine connection");

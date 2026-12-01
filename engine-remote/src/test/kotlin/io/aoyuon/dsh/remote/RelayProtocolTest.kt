@@ -78,7 +78,10 @@ class RelayProtocolTest {
     }
 
     @Test
-    fun `the three R1 tools are exactly the ones docs 17 names`() {
-        assertEquals(listOf("fs.write", "fs.read", "shell.exec"), RelayTools.all)
+    fun `the relay tool list carries R1 plus the environment tools from docs 17 and 07`() {
+        assertEquals(
+            listOf("fs.write", "fs.read", "shell.exec", "python.exec", "gpu.info", "gpu.image"),
+            RelayTools.all,
+        )
     }
 }
