@@ -132,7 +132,7 @@ jobs:
       - name: Prove the relay server (R1, PC side)
         shell: bash
         run: |
-          set -o euo pipefail
+          set -euo pipefail
           cd aoyuon-relay-server
           node --test test/r1.test.mjs 2>&1 | tee "$RUNNER_TEMP/relay-server.log"
           workspace="$(mktemp -d)"
@@ -145,7 +145,7 @@ jobs:
           echo "$write" | tee "$RUNNER_TEMP/relay-stdio.log"
           echo "RELAY_PC_WRITE $(ls -l "$workspace/r1.txt")"
           echo "RELAY_PC_SHA $(sha256sum "$workspace/r1.txt")"
-          echo "RELAY_UNAUTHORIZED $(echo "$write" | grep -c UNAUTHORIZED)"
+          echo "RELAY_UNAUTHORIZED $(echo "$write" | grep -c UNAUTHORIZED || true)"
 
       - name: Build the debug APK and run the JVM unit tests
         shell: bash
