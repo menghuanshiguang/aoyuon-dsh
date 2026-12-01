@@ -201,7 +201,10 @@ jobs:
           # readers, and the step failing is exactly when someone needs to read it.
           add relay-server "${RUNNER_TEMP}/relay-server.log"
           add relay-stdio "${RUNNER_TEMP}/relay-stdio.log"
-          if [ "$JOB_STATUS" = "failure" ]; then add gradle "${RUNNER_TEMP}/gradle.log"; fi
+          # gradle's transcript is published on green runs too, not only on red ones: the only
+          # public proof that :engine-remote:test and :domain:test actually ran is the `> Task …`
+          # lines inside it, and a reviewer should not have to take a job log 403 for those.
+          add gradle "${RUNNER_TEMP}/gradle.log"
           if [ "$copied" -eq 0 ]; then echo "no transcript was produced, nothing to publish"; exit 0; fi
           ls -l "$staging"
           header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_WRITE_TOKEN}" | base64 -w0)"
