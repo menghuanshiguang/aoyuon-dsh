@@ -61,6 +61,9 @@ DENIED = 2
 
 DEVICE_PATH = re.compile(r"/data/local/tmp/aoyuon/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}")
 SAFE_TOKEN = re.compile(r"[A-Za-z0-9._:=-]{1,64}")
+# Ten minutes of screen time: long enough to photograph four screens, short enough that a forgotten
+# `wake --release` cannot leave the owner's phone lit. Restored explicitly, never left behind.
+HOLD_SCREEN_MS = 600000
 CERT_HEX = re.compile(r"[0-9a-f]{64}")
 NIGHT_VALUE = re.compile(r"Night mode:\s*(yes|no|auto)", re.IGNORECASE)
 
@@ -303,12 +306,22 @@ def do_install(channel, options):
         forced = True
         emit("PKG_STATE reinstall=forced")
 
-    channel.shell(f"mkdir -p {DEVICE_DIR} && rm -f {DEVICE_APK} {DEVICE_SHOT}")
+    resume = getattr(options, "resume", False)
+    if resume:
+        # Keep whatever arrived last time. The release asset answers Range requests, so `-C -`
+        # continues instead of starting the 228 MB again, and --retry rides out a transfer that the
+        # link truncates. rc=18 (partial file) is what a dropped connection looks like here.
+        channel.shell(f"mkdir -p {DEVICE_DIR} && rm -f {DEVICE_SHOT}")
+    else:
+        channel.shell(f"mkdir -p {DEVICE_DIR} && rm -f {DEVICE_APK} {DEVICE_SHOT}")
     started = time.monotonic()
     # curl's exit code comes back as stdout: the transport turns a non-zero rc into an exception,
     # and the code itself is what tells a 404 from an unreachable host.
+    flags = "-fL --max-redirs 3 -m %d" % CURL_SECONDS
+    if resume:
+        flags += " -C - --retry 10 --retry-delay 3 --retry-all-errors"
     text = channel.shell(
-        f'curl -fL --max-redirs 3 -m {CURL_SECONDS} -o {DEVICE_APK} {url}; echo "CURL_RC=$?"',
+        f'curl {flags} -o {DEVICE_APK} {url}; echo "CURL_RC=$?"',
         timeout=CURL_SECONDS + 120)
     seconds = time.monotonic() - started
     rc = ""
@@ -393,6 +406,37 @@ def do_stop(channel, _options):
     if still_there:
         raise Failure("DEVICE_UNINSTALL_FAILED the package survived the cleanup")
     return {"method": "stop", "cleaned": True, "package_present": False}
+
+
+def do_wake(channel, options):
+    # A sleeping panel screenshots as a black rectangle — the M3 device frames were exactly that.
+    # Every command here is a constant, so this stays inside the same rule as the rest: the caller
+    # chooses a method, never a command.
+    if getattr(options, "release", False):
+        # Put the owner's two settings back. They are the only things this method ever changed.
+        restore = getattr(options, "release", "")
+        if not restore:
+            raise Failure("DEVICE_RELEASE_NEEDS_VALUE pass the screen_off_timeout that wake printed")
+        channel.shell(f"settings put system screen_off_timeout {restore}")
+        channel.shell("svc power stayon false")
+        now = channel.shell("settings get system screen_off_timeout").strip()
+        emit(f"DEVICE_SETTINGS_RESTORED screen_off_timeout={now}")
+        return {"method": "wake", "stay_on": False, "screen_off_timeout": now}
+    # The panel slept again within seconds, and a phone that sleeps re-locks — so every wake landed
+    # on the keyguard again and the app behind it was never captured. `stayon` only holds while the
+    # device is plugged in, so the screen-off timeout is what actually has to move: read the owner's
+    # value, print it, raise it, and put it back with `wake --release <value>` when the run is over.
+    previous = channel.shell("settings get system screen_off_timeout").strip()
+    if not previous.isdigit():
+        raise Failure(f"DEVICE_SCREEN_TIMEOUT_UNREADABLE value={previous!r}")
+    channel.shell(f"settings put system screen_off_timeout {HOLD_SCREEN_MS}")
+    channel.shell("svc power stayon true")
+    channel.shell("input keyevent KEYCODE_WAKEUP")
+    channel.shell("wm dismiss-keyguard")
+    state = channel.shell("dumpsys window | grep -m1 -o 'mCurrentFocus=[^ ]*'")
+    emit(f"DEVICE_WAKE focus={state.strip() or 'unknown'} stay_on=True timeout_before={previous}")
+    return {"method": "wake", "focus": state.strip(), "stay_on": True,
+            "screen_off_timeout_before": previous}
 
 
 def do_screencap(channel, options):
@@ -514,6 +558,7 @@ METHODS = {
     "install": do_install,
     "launch": do_launch,
     "stop": do_stop,
+    "wake": do_wake,
     "screencap": do_screencap,
     "pull": do_pull,
     "logcat_tail": do_logcat_tail,
@@ -528,6 +573,9 @@ def validate(method, options):
         raise Denied(f"path outside {DEVICE_DIR}: {options.remote!r}")
     if method == "logcat_tail" and options.filter and not SAFE_TOKEN.fullmatch(options.filter):
         raise Denied(f"unsafe logcat filter {options.filter!r}")
+    if method == "wake" and getattr(options, "release", None):
+        if not str(options.release).isdigit():
+            raise Denied(f"unsafe screen_off_timeout {options.release!r}")
     if method == "launch" and getattr(options, "open_session", "") and not SAFE_TOKEN.fullmatch(
             options.open_session):
         raise Denied(f"unsafe session id {options.open_session!r}")
@@ -539,6 +587,7 @@ def parser_for(method):
     if method == "install":
         parser.add_argument("--url", required=True)
         parser.add_argument("--sha256", required=True)
+        parser.add_argument("--resume", action="store_true")
     elif method == "launch":
         parser.add_argument("--scenario", default="", choices=["", "perf-scroll-v1"])
         parser.add_argument("--sidebar", action="store_true")
@@ -556,6 +605,8 @@ def parser_for(method):
     elif method == "gfxinfo":
         parser.add_argument("--action", required=True, choices=["reset", "summary", "framestats"])
         parser.add_argument("--out", default="")
+    elif method == "wake":
+        parser.add_argument("--release", nargs="?", const="", default=None)
     elif method == "night_mode":
         parser.add_argument("--mode", required=True, choices=["yes", "no", "auto"])
     return parser
