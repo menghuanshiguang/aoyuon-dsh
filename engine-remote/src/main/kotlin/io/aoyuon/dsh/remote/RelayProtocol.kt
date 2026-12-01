@@ -20,6 +20,13 @@ import kotlinx.serialization.json.putJsonObject
  * there is exactly one file to change on this side.
  */
 
+/**
+ * The operator method from `docs/04 §六`, which is deliberately **not** a tool: it never appears in
+ * `tools/list`, so a phone cannot discover it, and only the operator's token may call it. A device
+ * that could revoke itself would also be able to revoke someone else.
+ */
+const val REVOKE_METHOD = "aoyuon.revokeToken"
+
 /** The tool names from `docs/17 §二`. Changing one of these changes the contract, not a detail. */
 object RelayTools {
     const val FS_WRITE = "fs.write"
@@ -56,6 +63,18 @@ data class RelayResult(
 
     fun string(key: String): String? = payload?.get(key).asString()
     fun int(key: String): Int? = payload?.get(key).asString()?.toIntOrNull()
+
+    /**
+     * The payload as plain strings. `:domain` sits between this module and the screen, and it must not
+     * have to know the JSON types to show a `git status` result, so the conversion happens here.
+     */
+    fun fields(): Map<String, String> = payload
+        ?.mapNotNull { (key, value) ->
+            val primitive = value as? JsonPrimitive ?: return@mapNotNull null
+            if (primitive is JsonNull) null else key to primitive.content
+        }
+        ?.toMap()
+        .orEmpty()
 
     /** True when the PC refused because the token is not, or no longer, valid - the R1-4 case. */
     val revoked: Boolean get() = errorCode == RelayCodes.UNAUTHORIZED
@@ -107,6 +126,24 @@ object RelayProtocol {
         toolsCall(id, RelayTools.SHELL_EXEC, mapOf("cmd" to cmd), token)
 
     /**
+     * The revoke frame. `token` is the one being dropped, `_meta.token` is the operator's.
+     *
+     * The reply is a plain result, not a tool envelope: `{revoked, remaining}`. [parseResponse] falls
+     * back to the result object itself when there is no `content` array, so this shape and a tool
+     * call parse through the same path instead of needing a second parser.
+     */
+    fun revokeRequest(id: Long, revokeThis: String, operatorToken: String): String {
+        val params = buildJsonObject {
+            put("token", revokeThis)
+            putJsonObject("_meta") { put("token", operatorToken) }
+        }
+        return json.encodeToString(
+            RelayRequest.serializer(),
+            RelayRequest(id = id, method = REVOKE_METHOD, params = params),
+        )
+    }
+
+    /**
      * Parses one line of the server's stream.
      *
      * A JSON-RPC `error` member is a transport-level failure (unknown method, unparseable request);
@@ -122,7 +159,10 @@ object RelayProtocol {
 
         val result = root["result"] as? JsonObject ?: return RelayResult()
         val isError = (result["isError"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false
-        val text = ((result["content"] as? JsonArray)?.firstOrNull() as? JsonObject)
+        val content = result["content"] as? JsonArray
+        // `aoyuon.revokeToken` answers with plain fields, not a tool envelope.
+        if (content == null && !isError) return RelayResult(payload = result)
+        val text = (content?.firstOrNull() as? JsonObject)
             ?.get("text")
             .asString()
         val body = text?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }

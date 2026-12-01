@@ -134,7 +134,9 @@ jobs:
         run: |
           set -euo pipefail
           cd aoyuon-relay-server
-          node --test test/r1.test.mjs 2>&1 | tee "$RUNNER_TEMP/relay-server.log"
+          # r1 = the tools and the authorisation in-process; tcp = the same three calls over the
+          # transport a phone actually uses, including the revoke-then-call on one open socket.
+          node --test test/r1.test.mjs test/tcp.test.mjs 2>&1 | tee "$RUNNER_TEMP/relay-server.log"
           workspace="$(mktemp -d)"
           token="ci-token-0123456789abcdef"
           write=$(printf '%s\n' \
@@ -163,7 +165,8 @@ jobs:
             :engine-local:assembleDebug \
             :designsystem:testDebugUnitTest \
             :ui:testDebugUnitTest \
-            :engine-remote:test 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+            :engine-remote:test \
+            :domain:test 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
 
       # Job logs on a public repository are not readable by anonymous readers (403 for the log
@@ -193,6 +196,11 @@ jobs:
             fi
           }
           add spacing-gate "${RUNNER_TEMP}/spacing-gate.log"
+          # docs/17 §四: the relay step's own transcript. Without these two, a red R1 step is a
+          # sentence in a chat message - the job log of a public repository answers 403 to anonymous
+          # readers, and the step failing is exactly when someone needs to read it.
+          add relay-server "${RUNNER_TEMP}/relay-server.log"
+          add relay-stdio "${RUNNER_TEMP}/relay-stdio.log"
           if [ "$JOB_STATUS" = "failure" ]; then add gradle "${RUNNER_TEMP}/gradle.log"; fi
           if [ "$copied" -eq 0 ]; then echo "no transcript was produced, nothing to publish"; exit 0; fi
           ls -l "$staging"
