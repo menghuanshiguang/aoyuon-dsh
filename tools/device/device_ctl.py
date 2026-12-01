@@ -60,6 +60,11 @@ MAX_PULL_BYTES = 40 * 1024 * 1024
 DENIED = 2
 
 DEVICE_PATH = re.compile(r"/data/local/tmp/aoyuon/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}")
+# The app cannot write to /data/local/tmp on a stock device: SELinux stops untrusted_app there
+# whatever the mode bits say. Its own external files directory is writable without a permission,
+# and it is still exactly one path inside our own package — nothing else is opened up.
+APP_FILES_PATH = re.compile(
+    r"/storage/emulated/0/Android/data/io\.aoyuon\.dsh\.engine/files/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}")
 SAFE_TOKEN = re.compile(r"[A-Za-z0-9._:=-]{1,64}")
 # A prompt is free text a person would type, so it cannot be reduced to an identifier. It is still
 # bounded: one line, 200 characters, and nothing that could end the single quotes around it or start
@@ -577,7 +582,8 @@ METHODS = {
 
 def validate(method, options):
     """Shape checks that must happen before a socket is opened, so the refusal needs no device."""
-    if method == "pull" and not DEVICE_PATH.fullmatch(options.remote):
+    if method == "pull" and not (
+            DEVICE_PATH.fullmatch(options.remote) or APP_FILES_PATH.fullmatch(options.remote)):
         raise Denied(f"path outside {DEVICE_DIR}: {options.remote!r}")
     if method == "logcat_tail" and options.filter and not SAFE_TOKEN.fullmatch(options.filter):
         raise Denied(f"unsafe logcat filter {options.filter!r}")

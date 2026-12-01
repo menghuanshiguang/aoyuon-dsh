@@ -208,10 +208,19 @@ class SessionActivity : ComponentActivity() {
      */
     private fun evidence(line: String) {
         Log.i(TAG, line)
+        // Two places, because the first one usually cannot work: SELinux refuses an untrusted app
+        // write to /data/local/tmp no matter what the mode bits say, so the app's own external files
+        // directory is the one that answers on a stock device. `pull` accepts exactly these two.
         runCatching {
-            val dir = File(DEVICE_DIR)
-            if (!dir.isDirectory && !dir.mkdirs()) return@runCatching
-            File(dir, EVIDENCE_FILE).appendText(line + "\n")
+            val shared = File(DEVICE_DIR)
+            if (shared.isDirectory || shared.mkdirs()) {
+                File(shared, EVIDENCE_FILE).appendText(line + "\n")
+            }
+        }
+        runCatching {
+            val own = getExternalFilesDir(null) ?: return@runCatching
+            if (!own.isDirectory && !own.mkdirs()) return@runCatching
+            File(own, EVIDENCE_FILE).appendText(line + "\n")
         }
     }
 
