@@ -361,6 +361,17 @@ def do_launch(channel, options):
     extra = " --ez openUi true"
     if options.scenario:
         extra += f" --es aoyuon.scenario {options.scenario}"
+    # Which screen to photograph. Still constant commands: the tab is one of three words, the
+    # sidebar flag is a boolean, and a session id has already been matched against SAFE_TOKEN in
+    # validate() before any socket is opened.
+    if getattr(options, "sidebar", False):
+        extra += " --ez aoyuon.shell.sidebar true"
+    tab = getattr(options, "tab", "")
+    if tab:
+        extra += f" --es aoyuon.shell.tab {tab}"
+    session = getattr(options, "open_session", "")
+    if session:
+        extra += f" --es aoyuon.shell.session {session}"
     text = channel.shell(f"am start -W -n {ACTIVITY}{extra}", timeout=120)
     if "Error" in text:
         raise Failure("DEVICE_LAUNCH_FAILED " + text.strip()[:120])
@@ -517,6 +528,9 @@ def validate(method, options):
         raise Denied(f"path outside {DEVICE_DIR}: {options.remote!r}")
     if method == "logcat_tail" and options.filter and not SAFE_TOKEN.fullmatch(options.filter):
         raise Denied(f"unsafe logcat filter {options.filter!r}")
+    if method == "launch" and getattr(options, "open_session", "") and not SAFE_TOKEN.fullmatch(
+            options.open_session):
+        raise Denied(f"unsafe session id {options.open_session!r}")
 
 
 
@@ -527,6 +541,9 @@ def parser_for(method):
         parser.add_argument("--sha256", required=True)
     elif method == "launch":
         parser.add_argument("--scenario", default="", choices=["", "perf-scroll-v1"])
+        parser.add_argument("--sidebar", action="store_true")
+        parser.add_argument("--tab", default="", choices=["", "sessions", "bots", "settings"])
+        parser.add_argument("--open-session", default="")
     elif method == "screencap":
         parser.add_argument("--out", default="screenshot.png")
     elif method == "pull":

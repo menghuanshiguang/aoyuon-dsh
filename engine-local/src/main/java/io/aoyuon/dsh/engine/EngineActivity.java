@@ -143,9 +143,27 @@ public final class EngineActivity extends Activity {
         }
     }
 
+    /** The :ui shell's launch extras, forwarded because this activity is the one `am start` reaches. */
+    private static final String[] SHELL_EXTRAS = {
+            "aoyuon.shell.tab", "aoyuon.shell.sidebar", "aoyuon.shell.session"
+    };
+
     /** Open the :ui page on the connection this process already owns; :ui reads it through :domain. */
     private void showSessionList() {
         final Intent page = new Intent(this, SessionActivity.class);
+        // The device executor has no `input` method, so a page that would take a tap has to be asked
+        // for at launch instead. Only these three keys cross over, and only with their own type.
+        Bundle extras = getIntent().getExtras();
+        if (extras != null) {
+            for (String key : SHELL_EXTRAS) {
+                Object value = extras.get(key);
+                if (value instanceof String) {
+                    page.putExtra(key, (String) value);
+                } else if (value instanceof Boolean) {
+                    page.putExtra(key, (Boolean) value);
+                }
+            }
+        }
         try {
             startActivity(page);
             Log.i(TAG, "Opened the :ui session page on the local engine connection");

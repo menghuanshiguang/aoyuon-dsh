@@ -92,9 +92,12 @@ fun AoyuonApp(
     onDarkChange: (Boolean) -> Unit = {},
     degraded: Boolean = false,
     onDegradedChange: (Boolean) -> Unit = {},
+    startTab: AppTab = AppTab.Sessions,
+    startWithSidebar: Boolean = false,
+    startSessionId: String? = null,
 ) {
-    var tab by remember { mutableStateOf(AppTab.Sessions) }
-    var drawerOpen by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(startTab) }
+    var drawerOpen by remember { mutableStateOf(startWithSidebar) }
     var opened by remember { mutableStateOf<SessionSummary?>(null) }
 
     val backdrop = rememberGlassBackdrop()
@@ -104,6 +107,14 @@ fun AoyuonApp(
         animationSpec = tween(DRAWER_MS),
         label = "aoyuon-sidebar",
     )
+
+    // A launch extra may name the session to show. It is read once the rows arrive: the engine's
+    // catalog is loaded off the main thread, so at first composition the list is still empty.
+    LaunchedEffect(sessions, startSessionId) {
+        if (opened == null && startSessionId != null) {
+            opened = sessions.firstOrNull { it.id == startSessionId }
+        }
+    }
 
     // The sidebar belongs to the session tab; switching tabs closes it instead of leaving it over
     // a page it does not describe.

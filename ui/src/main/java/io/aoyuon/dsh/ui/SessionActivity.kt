@@ -48,6 +48,19 @@ class SessionActivity : ComponentActivity() {
         Log.i(TAG, "GLASS mode=${if (degraded.value) GLASS_DEGRADED else "full"}")
         prepareRelay()
         load()
+        // Which screen to show first, so a screenshot can be taken of a page the device executor
+        // cannot tap its way to: it has no `input` method by design.
+        val shellTab = when (intent?.getStringExtra(EXTRA_SHELL_TAB)) {
+            "bots" -> AppTab.Bots
+            "settings" -> AppTab.Settings
+            else -> AppTab.Sessions
+        }
+        val shellSidebar = intent?.getBooleanExtra(EXTRA_SHELL_SIDEBAR, false) == true
+        val shellSession = intent?.getStringExtra(EXTRA_SHELL_SESSION)?.takeIf { it.isNotEmpty() }
+        Log.i(
+            TAG,
+            "SHELL_START tab=${shellTab.name} sidebar=$shellSidebar session=${if (shellSession == null) "none" else "set"}",
+        )
         setContent {
             AoyuonTheme(dark = darkMode.value) {
                 CompositionLocalProvider(
@@ -88,6 +101,9 @@ class SessionActivity : ComponentActivity() {
                                 degraded.value = enabled
                                 Log.i(TAG, "SETTINGS degraded=$enabled")
                             },
+                            startTab = shellTab,
+                            startWithSidebar = shellSidebar,
+                            startSessionId = shellSession,
                         )
                     }
                 }
@@ -222,6 +238,11 @@ class SessionActivity : ComponentActivity() {
         const val EXTRA_GLASS = "aoyuon.glass"
         const val EXTRA_GLASS_DEGRADED = "aoyuon.glass.degraded"
         const val GLASS_DEGRADED = "degraded"
+
+        // Launch extras for the shell, used to photograph a screen without tapping it.
+        const val EXTRA_SHELL_TAB = "aoyuon.shell.tab"
+        const val EXTRA_SHELL_SIDEBAR = "aoyuon.shell.sidebar"
+        const val EXTRA_SHELL_SESSION = "aoyuon.shell.session"
 
         // M4-R1: the operator hands these in; there is no default address and no default token.
         const val EXTRA_RELAY_HOST = "aoyuon.relay.host"
