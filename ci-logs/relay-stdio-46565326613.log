@@ -1,0 +1,3 @@
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"aoyuon-relay-server","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"code\":\"UNAUTHORIZED\",\"message\":\"token is not registered or has been revoked\"}"}],"isError":true}}
+{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"path\":\"/tmp/tmp.x8ikn2safy/r1.txt\",\"bytesWritten\":6,\"sha256\":\"08f3461578f005435c1ccdcb0939dfd44b3974b73f5462e3e6e2b9b43fdc396a\"}"}],"structuredContent":{"path":"/tmp/tmp.x8ikn2safy/r1.txt","bytesWritten":6,"sha256":"08f3461578f005435c1ccdcb0939dfd44b3974b73f5462e3e6e2b9b43fdc396a"},"isError":false}}
