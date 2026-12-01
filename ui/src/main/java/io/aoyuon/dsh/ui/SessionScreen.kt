@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -36,6 +38,7 @@ import io.aoyuon.dsh.designsystem.GlassButton
 import io.aoyuon.dsh.designsystem.GlassContentPlate
 import io.aoyuon.dsh.designsystem.GlassSurface
 import io.aoyuon.dsh.designsystem.LocalAoyuonSemantic
+import com.kyant.backdrop.Backdrop
 import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
 import io.aoyuon.dsh.domain.SessionSummary
 import kotlin.math.roundToInt
@@ -63,6 +66,12 @@ fun SessionScreen(
     sessions: List<SessionSummary>,
     status: String = "",
     scenario: String = "",
+    remoteAvailable: Boolean = false,
+    remoteStatus: String = "",
+    onRemoteProbe: () -> Unit = {},
+    onRemoteWrite: () -> Unit = {},
+    onRemoteRead: () -> Unit = {},
+    onRemoteGitStatus: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val backdrop = rememberGlassBackdrop()
@@ -134,6 +143,30 @@ fun SessionScreen(
                     onClick = {},
                     modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm),
                 )
+
+                // M4-R1, R1-5: the PC group is greyed while the PC does not answer, and the rest of
+                // the page does not read this boolean — the engine rows above stay usable either way.
+                Text(
+                    text = remoteStatus.ifEmpty { "PC 工具：未配置" },
+                    style = TextStyle(fontSize = AoyuonType.caption),
+                    color = scheme.onSurfaceMuted,
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm),
+                )
+                RemoteToolButton(
+                    backdrop = backdrop,
+                    label = "探测 PC",
+                    enabled = true,
+                    onClick = onRemoteProbe,
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.xs),
+                    modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
+                ) {
+                    RemoteToolButton(backdrop, "写", remoteAvailable, onRemoteWrite)
+                    RemoteToolButton(backdrop, "读", remoteAvailable, onRemoteRead)
+                    RemoteToolButton(backdrop, "git status", remoteAvailable, onRemoteGitStatus)
+                }
             }
         }
 
@@ -285,3 +318,27 @@ private suspend fun runPerfScroll(scroll: ScrollState) {
 
 private const val FIRST_LAYOUT_TIMEOUT_MS = 5_000L
 private const val FRAME_BUDGET_MS = 16L
+
+private const val REMOTE_DISABLED_ALPHA = 0.38f
+
+/**
+ * One PC tool. [GlassButton] has no `enabled`, so the disabled look is alpha plus a click that does
+ * nothing — the same treatment a Material button gets, without changing a P0 component's API for a
+ * state that only this screen needs. "探测" stays enabled by design: with every control greyed there
+ * would be no way back once the PC came up again.
+ */
+@Composable
+private fun RemoteToolButton(
+    backdrop: Backdrop,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GlassButton(
+        backdrop = backdrop,
+        label = label,
+        onClick = { if (enabled) onClick() },
+        modifier = modifier.alpha(if (enabled) 1f else REMOTE_DISABLED_ALPHA),
+    )
+}

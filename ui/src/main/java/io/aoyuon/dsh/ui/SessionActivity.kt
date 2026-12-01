@@ -13,6 +13,9 @@ import io.aoyuon.dsh.designsystem.GlassQuality
 import io.aoyuon.dsh.designsystem.LocalGlassQuality
 import io.aoyuon.dsh.domain.EngineSessionCatalog
 import io.aoyuon.dsh.domain.LocalEngineAccess
+import io.aoyuon.dsh.domain.RemoteCall
+import io.aoyuon.dsh.domain.RemoteWorkspace
+import io.aoyuon.dsh.domain.RemoteWorkspaces
 import io.aoyuon.dsh.domain.SessionCatalog
 import io.aoyuon.dsh.domain.SessionCatalogReport
 import io.aoyuon.dsh.domain.SessionSummary
@@ -27,6 +30,9 @@ class SessionActivity : ComponentActivity() {
     private val status = mutableStateOf("正在读取本机引擎")
     private val scenario = mutableStateOf("")
     private val degraded = mutableStateOf(false)
+    private val remoteAvailable = mutableStateOf(false)
+    private val remoteStatus = mutableStateOf("PC 工具：未配置")
+    private var workspace: RemoteWorkspace? = null
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +45,7 @@ class SessionActivity : ComponentActivity() {
         // only by this flag are the whole point of the before/after pair, and a log line is what
         // says which one is which once the files are copied around.
         Log.i(TAG, "GLASS mode=${if (degraded.value) GLASS_DEGRADED else "full"}")
+        prepareRelay()
         load()
         setContent {
             AoyuonTheme {
@@ -50,10 +57,80 @@ class SessionActivity : ComponentActivity() {
                         sessions = rows.value,
                         status = status.value,
                         scenario = scenario.value,
+                        remoteAvailable = remoteAvailable.value,
+                        remoteStatus = remoteStatus.value,
+                        onRemoteProbe = ::probeRelay,
+                        onRemoteWrite = ::writeThroughRelay,
+                        onRemoteRead = ::readThroughRelay,
+                        onRemoteGitStatus = ::gitStatusThroughRelay,
                     )
                 }
             }
         }
+    }
+
+    /**
+     * The PC half of M4-R1 is configured by the operator, never defaulted: an address this app made
+     * up would be a URL that cannot work, and a token with a built-in value would be a token.
+     *
+     * The token is read from an extra and never printed; the log line says whether it was present.
+     */
+    private fun prepareRelay() {
+        val host = intent?.getStringExtra(EXTRA_RELAY_HOST).orEmpty()
+        val port = intent?.getIntExtra(EXTRA_RELAY_PORT, 0) ?: 0
+        val token = intent?.getStringExtra(EXTRA_RELAY_TOKEN).orEmpty()
+        if (host.isEmpty() || port <= 0 || token.isEmpty()) {
+            remoteStatus.value = "PC 工具：未配置（缺 $EXTRA_RELAY_HOST / $EXTRA_RELAY_PORT / $EXTRA_RELAY_TOKEN）"
+            Log.i(TAG, "RELAY_CONFIG host=${if (host.isEmpty()) "missing" else "set"} port=$port token=${if (token.isEmpty()) "missing" else "set"}")
+            return
+        }
+        workspace = RemoteWorkspaces.socket(host, port, token)
+        remoteStatus.value = "PC 工具：已配置，未连接"
+        Log.i(TAG, "RELAY_CONFIG host=set port=$port token=set")
+    }
+
+    private fun probeRelay() = relayCall("探测") { it.gitStatus() }
+
+    private fun writeThroughRelay() = relayCall("写") {
+        it.write(RELAY_FILE, "written by the phone at ${System.currentTimeMillis()}\n")
+    }
+
+    private fun readThroughRelay() = relayCall("读") { it.read(RELAY_FILE) }
+
+    private fun gitStatusThroughRelay() = relayCall("git status") { it.gitStatus() }
+
+    /**
+     * Every PC call goes off the main thread: the transport blocks, and a screen that waits on a
+     * machine that may be asleep is a frozen screen. The result comes back on the main thread and the
+     * group of tools follows `available`, which is false the moment the PC stops answering.
+     */
+    private fun relayCall(label: String, operation: (RemoteWorkspace) -> RemoteCall) {
+        val active = workspace
+        if (active == null) {
+            remoteStatus.value = "PC 工具：未配置"
+            return
+        }
+        remoteStatus.value = "$label 进行中…"
+        Thread({
+            val outcome = runCatching { operation(active) }.getOrElse {
+                RemoteCall(ok = false, code = "UI_ERROR", message = it.javaClass.simpleName)
+            }
+            main.post {
+                remoteAvailable.value = active.available
+                remoteStatus.value = describe(label, outcome)
+                Log.i(
+                    TAG,
+                    "RELAY_CALL label=$label ok=${outcome.ok} code=${outcome.code ?: "-"} available=${active.available}",
+                )
+            }
+        }, "aoyuon-relay").start()
+    }
+
+    private fun describe(label: String, outcome: RemoteCall): String = when {
+        outcome.ok -> "$label 成功" + outcome.fields["stdout"]?.let { "：" + it.lineSequence().first() }.orEmpty()
+        outcome.offline -> "PC 不在线，工具置灰（$label）"
+        outcome.revoked -> "$label 被拒：token 已撤销"
+        else -> "$label 被拒：${outcome.code ?: "未知"}"
     }
 
     private fun load() {
@@ -119,6 +196,14 @@ class SessionActivity : ComponentActivity() {
         const val EXTRA_GLASS = "aoyuon.glass"
         const val EXTRA_GLASS_DEGRADED = "aoyuon.glass.degraded"
         const val GLASS_DEGRADED = "degraded"
+
+        // M4-R1: the operator hands these in; there is no default address and no default token.
+        const val EXTRA_RELAY_HOST = "aoyuon.relay.host"
+        const val EXTRA_RELAY_PORT = "aoyuon.relay.port"
+        const val EXTRA_RELAY_TOKEN = "aoyuon.relay.token"
+
+        /** Relative on purpose: the PC confines writes to its own workspace root. */
+        const val RELAY_FILE = "aoyuon-r1.txt"
 
         val SAFE_DETAIL = Regex("[A-Za-z0-9 _/-]{1,120}")
     }
