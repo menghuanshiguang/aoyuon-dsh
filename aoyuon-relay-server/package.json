@@ -1,0 +1,14 @@
+{
+  "name": "aoyuon-relay-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The PC side of docs/04: an MCP server whose tools live in the workspace it was started in.",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node src/server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

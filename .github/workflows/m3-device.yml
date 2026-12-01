@@ -31,6 +31,8 @@ on:
     paths:
       - 'tools/device/**'
       - 'engine-local/**'
+      - 'engine-remote/**'
+      - 'aoyuon-relay-server/**'
       - 'domain/**'
       - 'ui/**'
       - 'designsystem/**'
@@ -124,6 +126,27 @@ jobs:
           export CRITERIA_FILE="$RUNNER_TEMP/m3-criteria.md"
           bash tools/spacing-gate.sh 2>&1 | tee "$RUNNER_TEMP/spacing-gate.log"
 
+      # docs/17 §四: the PC half of M4-R1 is testable without a phone, so it is proven here rather
+      # than described in a chat message. The unit tests cover R1-1..R1-4 against the same handler
+      # the stdio loop uses; the smoke test then speaks the real wire format in a real process.
+      - name: Prove the relay server (R1, PC side)
+        shell: bash
+        run: |
+          set -o euo pipefail
+          cd aoyuon-relay-server
+          node --test test/r1.test.mjs 2>&1 | tee "$RUNNER_TEMP/relay-server.log"
+          workspace="$(mktemp -d)"
+          token="ci-token-0123456789abcdef"
+          write=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"fs.write\",\"arguments\":{\"path\":\"r1.txt\",\"content\":\"R1 CI\\n\"},\"_meta\":{\"token\":\"$token\"}}}" \
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"fs.read","arguments":{"path":"r1.txt"},"_meta":{"token":"revoked-token-000000"}}}' \
+            | AOYUON_RELAY_ROOT="$workspace" AOYUON_RELAY_TOKEN="$token" node src/server.mjs)
+          echo "$write" | tee "$RUNNER_TEMP/relay-stdio.log"
+          echo "RELAY_PC_WRITE $(ls -l "$workspace/r1.txt")"
+          echo "RELAY_PC_SHA $(sha256sum "$workspace/r1.txt")"
+          echo "RELAY_UNAUTHORIZED $(echo "$write" | grep -c UNAUTHORIZED)"
+
       - name: Build the debug APK and run the JVM unit tests
         shell: bash
         # pipefail keeps gradle's exit code through tee: the log is worth publishing, but a failed
@@ -139,7 +162,8 @@ jobs:
             -PaoyuonAbi=arm64-v8a \
             :engine-local:assembleDebug \
             :designsystem:testDebugUnitTest \
-            :ui:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+            :ui:testDebugUnitTest \
+            :engine-remote:test 2>&1 | tee "$RUNNER_TEMP/gradle.log"
           ls -l engine-local/build/outputs/apk/debug/engine-local-debug.apk
 
       # Job logs on a public repository are not readable by anonymous readers (403 for the log
