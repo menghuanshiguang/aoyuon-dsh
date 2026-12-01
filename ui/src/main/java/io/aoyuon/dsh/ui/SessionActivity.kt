@@ -40,6 +40,9 @@ class SessionActivity : ComponentActivity() {
     private val remoteStatus = mutableStateOf("PC 工具：未配置")
     private val conversation = mutableStateOf<List<DisplayEntry>>(emptyList())
     private val conversationStatus = mutableStateOf("")
+    private val selectedSessionId = mutableStateOf<String?>(null)
+    private var pendingPrompt: String? = null
+    private var promptSent = false
     private var workspace: RemoteWorkspace? = null
     private val main = Handler(Looper.getMainLooper())
 
@@ -70,8 +73,13 @@ class SessionActivity : ComponentActivity() {
                 " prompt=${if (shellPrompt == null) "none" else shellPrompt.length}",
         )
         // A prompt handed in at launch goes out without a tap: the device executor has no input
-        // method, so this is how one conversation turn gets proven on the real phone.
+        // method, so this is how one conversation turn gets proven on the real phone. Without a
+        // session id it waits for the catalog and goes to the session that catalog just created —
+        // which is the only session a freshly installed build has anyway.
+        selectedSessionId.value = shellSession
+        pendingPrompt = shellPrompt
         if (shellPrompt != null && shellSession != null) {
+            promptSent = true
             sendPrompt(shellSession.removePrefix(ENGINE_ID_PREFIX), shellPrompt)
         }
         setContent {
@@ -116,7 +124,7 @@ class SessionActivity : ComponentActivity() {
                             },
                             startTab = shellTab,
                             startWithSidebar = shellSidebar,
-                            startSessionId = shellSession,
+                            startSessionId = selectedSessionId.value,
                             conversation = conversation.value,
                             conversationStatus = conversationStatus.value,
                             onSend = { sessionId, text ->
@@ -301,6 +309,16 @@ class SessionActivity : ComponentActivity() {
 
     private fun show(report: SessionCatalogReport) {
         rows.value = report.rows
+        evidence(
+            "UI_DOMAIN rows=${report.rows.size} listed=${report.listedSessions}" +
+                " created=${report.createdSessionId}",
+        )
+        val queued = pendingPrompt
+        if (queued != null && !promptSent) {
+            promptSent = true
+            selectedSessionId.value = "$ENGINE_ID_PREFIX${report.createdSessionId}"
+            sendPrompt(report.createdSessionId, queued)
+        }
         status.value = "来自本机引擎 · ${report.rows.size} 个会话"
         Log.i(
             TAG,
