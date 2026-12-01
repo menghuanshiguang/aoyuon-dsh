@@ -62,7 +62,16 @@ public final class EngineActivity extends Activity {
         // The M2 handoff: boot the engine, then open the :ui session page on the same connection.
         if (BuildConfig.DEBUG && getIntent().getBooleanExtra("openUi", false)) {
             openUi = true;
-            launch(false, false, 0, "");
+            if (connection != null) {
+                // A second `am start` while this process still holds the engine: there is nothing to
+                // start, but the page still has to open — with *this* intent's extras, not the ones
+                // the previous launch carried. Without this branch a second start showed the idle
+                // shell again, and only the first screen of a run was ever reachable.
+                Log.i(TAG, "Engine already connected; opening the page from this intent");
+                showSessionList();
+            } else {
+                launch(false, false, 0, "");
+            }
         }
         if (BuildConfig.DEBUG && getIntent().getBooleanExtra("dsh", false)) {
             int port = getIntent().getIntExtra("modelPort", 0);
