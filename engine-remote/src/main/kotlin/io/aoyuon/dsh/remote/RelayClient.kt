@@ -37,6 +37,25 @@ class RelayClient(
 
     fun gitStatus(): RelayResult = shell("git status")
 
+    /** M4-R3: what the PC's GPU is, from the renderer's own report. */
+    fun gpuInfo(): RelayResult = exchange { id -> RelayProtocol.gpuInfoRequest(id, token) }
+
+    /**
+     * M4-R3: render one image on the PC and bring the bytes back as base64 with their sha256.
+     *
+     * The PC is the one that waits (submit → poll → fetch); this call blocks for as long as that
+     * takes, so a caller runs it off the main thread like every other call here.
+     */
+    fun gpuImage(
+        prompt: String,
+        width: Int = 512,
+        height: Int = 512,
+        steps: Int = 20,
+        seed: Long = 0,
+    ): RelayResult = exchange { id ->
+        RelayProtocol.gpuImageRequest(id, prompt, width, height, steps, seed, token)
+    }
+
     /**
      * The operator action, not a tool: `aoyuon.revokeToken { token }` with the operator's token.
      *

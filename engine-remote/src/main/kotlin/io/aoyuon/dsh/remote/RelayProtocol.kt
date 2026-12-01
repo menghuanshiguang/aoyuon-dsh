@@ -33,7 +33,11 @@ object RelayTools {
     const val FS_READ = "fs.read"
     const val SHELL_EXEC = "shell.exec"
 
-    val all = listOf(FS_WRITE, FS_READ, SHELL_EXEC)
+    /** M4-R3: the PC renders, the phone displays. Nothing here runs on the phone. */
+    const val GPU_INFO = "gpu.info"
+    const val GPU_IMAGE = "gpu.image"
+
+    val all = listOf(FS_WRITE, FS_READ, SHELL_EXEC, GPU_INFO, GPU_IMAGE)
 }
 
 /** The five codes from `docs/17 §三`, plus the filesystem errnos the server passes through. */
@@ -103,10 +107,18 @@ private val json = Json {
  */
 object RelayProtocol {
 
-    fun toolsCall(id: Long, tool: String, arguments: Map<String, String>, token: String): String {
+    fun toolsCall(id: Long, tool: String, arguments: Map<String, String>, token: String): String =
+        toolsCall(id, tool, buildJsonObject { arguments.forEach { (key, value) -> put(key, value) } }, token)
+
+    /**
+     * The same frame with typed arguments. `gpu.image` carries width, height, steps and seed, and
+     * ComfyUI validates the graph's input types: sending `"512"` where it wants `512` is a rejected
+     * graph, not a lenient coercion.
+     */
+    fun toolsCall(id: Long, tool: String, arguments: JsonObject, token: String): String {
         val params = buildJsonObject {
             put("name", tool)
-            putJsonObject("arguments") { arguments.forEach { (key, value) -> put(key, value) } }
+            put("arguments", arguments)
             // docs/04 §六: the token travels with the call, never in a URL and never in a log line.
             putJsonObject("_meta") { put("token", token) }
         }
@@ -124,6 +136,30 @@ object RelayProtocol {
 
     fun shellRequest(id: Long, cmd: String, token: String): String =
         toolsCall(id, RelayTools.SHELL_EXEC, mapOf("cmd" to cmd), token)
+
+    fun gpuInfoRequest(id: Long, token: String): String =
+        toolsCall(id, RelayTools.GPU_INFO, buildJsonObject { }, token)
+
+    fun gpuImageRequest(
+        id: Long,
+        prompt: String,
+        width: Int,
+        height: Int,
+        steps: Int,
+        seed: Long,
+        token: String,
+    ): String = toolsCall(
+        id,
+        RelayTools.GPU_IMAGE,
+        buildJsonObject {
+            put("prompt", prompt)
+            put("width", width)
+            put("height", height)
+            put("steps", steps)
+            put("seed", seed)
+        },
+        token,
+    )
 
     /**
      * The revoke frame. `token` is the one being dropped, `_meta.token` is the operator's.

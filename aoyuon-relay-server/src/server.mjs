@@ -20,6 +20,7 @@ import { createServer as createNetServer } from "node:net";
 import { TokenStore } from "./auth.mjs";
 import { RelayError, readFileTool, writeFileTool } from "./tools/fs.mjs";
 import { shellExecTool } from "./tools/shell.mjs";
+import { gpuImageTool, gpuInfoTool } from "./tools/gpu.mjs";
 
 export const PROTOCOL_VERSION = "2024-11-05";
 
@@ -47,6 +48,32 @@ export const TOOLS = [
         path: { type: "string" },
         maxBytes: { type: "integer", minimum: 1 },
         encoding: { type: "string", enum: ["utf8", "base64"] },
+      },
+    },
+  },
+  {
+    name: "gpu.info",
+    description: "Report the GPU ComfyUI is running on: device names, VRAM total and free.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "gpu.image",
+    description:
+      "Render one image on the PC's GPU and return it as base64 with its sha256. Submits, polls, then fetches.",
+    inputSchema: {
+      type: "object",
+      required: ["prompt"],
+      properties: {
+        prompt: { type: "string", description: "Positive prompt." },
+        negative: { type: "string" },
+        width: { type: "integer", minimum: 64 },
+        height: { type: "integer", minimum: 64 },
+        steps: { type: "integer", minimum: 1 },
+        cfg: { type: "number" },
+        seed: { type: "integer" },
+        checkpoint: { type: "string" },
+        timeoutMs: { type: "integer", minimum: 1 },
+        maxBytes: { type: "integer", minimum: 1 },
       },
     },
   },
@@ -80,6 +107,8 @@ const HANDLERS = {
   "fs.write": (root, args) => writeFileTool(root, args),
   "fs.read": (root, args) => readFileTool(root, args),
   "shell.exec": (root, args) => shellExecTool(root, args),
+  "gpu.info": (_root, args) => gpuInfoTool({}, args),
+  "gpu.image": (_root, args) => gpuImageTool({}, args),
 };
 
 /**
