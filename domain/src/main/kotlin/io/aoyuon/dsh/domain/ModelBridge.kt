@@ -42,8 +42,12 @@ class ModelBridge(private val connection: LocalEngineConnection) {
     }
 
     /** Flattens `session/modelCatalog` into provider/model pairs; unreadable groups are skipped. */
-    fun parseCatalog(raw: String): List<ModelChoice> {
-        val root = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonObject ?: return emptyList()
+    fun parseCatalog(raw: String): List<ModelChoice> = parseModelCatalog(raw)
+
+    companion object {
+        /** The pure half of [parseCatalog]: the catalog JSON in, the choices out. */
+        fun parseModelCatalog(raw: String): List<ModelChoice> {
+            val root = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonObject ?: return emptyList()
         val choices = mutableListOf<ModelChoice>()
         val groups = root["groups"] as? JsonArray ?: return emptyList()
         for (group in groups) {
@@ -58,6 +62,7 @@ class ModelBridge(private val connection: LocalEngineConnection) {
                 choices += ModelChoice(provider, id, name, "$groupName · $name")
             }
         }
-        return choices
+            return choices
+        }
     }
 }

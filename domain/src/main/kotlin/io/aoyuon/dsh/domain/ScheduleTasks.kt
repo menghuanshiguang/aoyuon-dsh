@@ -3,15 +3,25 @@ package io.aoyuon.dsh.domain
 import io.aoyuon.dsh.protocol.RemoteMethod
 import io.aoyuon.dsh.protocol.RemoteMode
 import io.aoyuon.dsh.protocol.RemoteParameter
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+/** One timer the engine reports, flattened for the Bot page. */
+data class ScheduleTaskView(
+    val title: String,
+    val status: String,
+    val timing: String,
+)
 
 /**
  * The engine's timer surface. Results stay raw JSON: the union types are for the host's own UI,
- * and the app only needs confirmation plus the pending count.
+ * and the app only needs confirmation plus the list the manager shows.
  */
 class ScheduleTasks(private val connection: LocalEngineConnection) {
 
@@ -35,28 +45,59 @@ class ScheduleTasks(private val connection: LocalEngineConnection) {
         connection.invoke(CREATE, args)
     }
 
-    fun list(): JsonElement = connection.invoke(
-        LIST,
-        kotlinx.serialization.json.buildJsonObject { put("request", kotlinx.serialization.json.buildJsonObject { put("limit", 20) }) },
-    )
+    /** `schedule/list` takes `{active?, limit?, offset?}` — no request wrapper. */
+    fun list(activeOnly: Boolean = true): List<ScheduleTaskView> {
+        val args = buildJsonObject {
+            put("active", activeOnly)
+            put("limit", 20)
+        }
+        return parseTasks(connection.invoke(LIST, args).toString())
+    }
 
-    /** The engine's task list as text, so the UI module does not need kotlinx.serialization. */
-    fun listRaw(): String = list().toString()
+    companion object {
+        /** The pure half of [list]: the manager's JSON in, the rows out. */
+        fun parseTasks(raw: String): List<ScheduleTaskView> {
+            val root = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonObject ?: return emptyList()
+            val items = root["items"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+            return items.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val title = (obj["title"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                val status = (obj["status"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                val timing = describeTiming(obj["timing"] as? JsonObject)
+                ScheduleTaskView(title, status, timing)
+            }
+        }
 
-    private companion object {
-        val CREATE = RemoteMethod<JsonElement>(
+        private fun describeTiming(timing: JsonObject?): String {
+            if (timing == null) return ""
+            fun num(key: String): String? = (timing[key] as? JsonPrimitive)?.contentOrNull
+            return when (timing["kind"]?.jsonPrimitive?.contentOrNull) {
+                "every" -> "每 ${num("every_seconds") ?: "?"} 秒"
+                "after" -> "延迟 ${num("after_seconds") ?: "?"} 秒"
+                "at" -> (num("at") ?: "?").let { "定时 $it" }
+                "daily" -> "每天 ${num("time") ?: "?"}"
+                "weekly" -> "每周 ${num("weekdays") ?: "?"} ${num("time") ?: ""}".trim()
+                else -> timing["kind"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            }
+        }
+
+        private val CREATE = RemoteMethod<kotlinx.serialization.json.JsonElement>(
             name = "schedule/create",
             mode = RemoteMode.UNARY,
             parameters = listOf(RemoteParameter("request", "json", false)),
             opaqueResult = true,
-            resultSerializer = JsonElement.serializer(),
+            resultSerializer = kotlinx.serialization.json.JsonElement.serializer(),
         )
-        val LIST = RemoteMethod<JsonElement>(
+        private val LIST = RemoteMethod<kotlinx.serialization.json.JsonElement>(
             name = "schedule/list",
             mode = RemoteMode.UNARY,
-            parameters = emptyList(),
+            parameters = listOf(
+                RemoteParameter("active", "boolean", true),
+                RemoteParameter("limit", "number", true),
+                RemoteParameter("offset", "number", true),
+            ),
             opaqueResult = true,
-            resultSerializer = JsonElement.serializer(),
+            resultSerializer = kotlinx.serialization.json.JsonElement.serializer(),
         )
     }
 }

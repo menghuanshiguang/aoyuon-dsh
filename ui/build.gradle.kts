@@ -28,6 +28,7 @@ android {
 dependencies {
     implementation(project(":domain"))
     api(project(":designsystem"))
+    implementation("androidx.compose.material:material-icons-extended")
     implementation(platform("androidx.compose:compose-bom:2025.05.00"))
     implementation("androidx.compose.runtime:runtime")
     implementation("androidx.compose.foundation:foundation")

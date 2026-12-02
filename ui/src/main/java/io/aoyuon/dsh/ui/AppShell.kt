@@ -5,11 +5,14 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,8 +33,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,6 +118,9 @@ fun AoyuonApp(
     onOpenWorkspace: (WorkspaceEntry) -> Unit = {},
     onUpWorkspace: () -> Unit = {},
     onOpenSession: (SessionSummary) -> Unit = {},
+    searchHits: List<io.aoyuon.dsh.domain.SessionHit> = emptyList(),
+    onSearchSessions: (String) -> Unit = {},
+    onRenameSession: (String, String) -> Unit = { _, _ -> },
     workspacePreview: String = "",
     workspacePathLabel: String = "",
     dark: Boolean = false,
@@ -127,6 +140,8 @@ fun AoyuonApp(
     onVoiceConsumed: () -> Unit = {},
     scheduleStatus: String = "",
     onScheduleEvery: () -> Unit = {},
+    scheduleTasks: List<io.aoyuon.dsh.domain.ScheduleTaskView> = emptyList(),
+    onRefreshScheduleTasks: () -> Unit = {},
     plugins: List<PluginEntry> = emptyList(),
     pluginsStatus: String = "",
     onRefreshPlugins: () -> Unit = {},
@@ -167,10 +182,9 @@ fun AoyuonApp(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val panelWidth = maxWidth * DRAWER_FRACTION
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(LocalAoyuonSemantic.current.background)) {
             // 1. The layer the glass samples: wash + the page's plain content, never glass.
             GlassBackdropLayer(backdrop = backdrop, modifier = Modifier.fillMaxSize()) {
-                GlassWash()
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -198,7 +212,14 @@ fun AoyuonApp(
                                 onVoiceConsumed = onVoiceConsumed,
                             )
                         tab == AppTab.Sessions ->
-                            SessionsBody(sessions, status) { opened = it; onOpenSession(it) }
+                            SessionsBody(
+                                sessions = sessions,
+                                status = status,
+                                searchHits = searchHits,
+                                onSearchSessions = onSearchSessions,
+                                onRename = { session, title -> onRenameSession(session.id, title) },
+                                onOpen = { opened = it; onOpenSession(it) },
+                            )
                         tab == AppTab.Bots -> BotsBody(
                             available = remoteAvailable,
                             status = remoteStatus,
@@ -218,6 +239,8 @@ fun AoyuonApp(
                             workspacePathLabel = workspacePathLabel,
                             scheduleStatus = scheduleStatus,
                             onScheduleEvery = onScheduleEvery,
+                            scheduleTasks = scheduleTasks,
+                            onRefreshScheduleTasks = onRefreshScheduleTasks,
                             plugins = plugins,
                             pluginsStatus = pluginsStatus,
                             onRefreshPlugins = onRefreshPlugins,
@@ -361,9 +384,36 @@ private fun barSubtitle(tab: AppTab, opened: SessionSummary?, status: String, re
 private fun SessionsBody(
     sessions: List<SessionSummary>,
     status: String,
+    searchHits: List<io.aoyuon.dsh.domain.SessionHit>,
+    onSearchSessions: (String) -> Unit,
+    onRename: (SessionSummary, String) -> Unit,
     onOpen: (SessionSummary) -> Unit,
 ) {
-    if (sessions.isEmpty()) {
+    var query by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<SessionSummary?>(null) }
+    var draftTitle by remember { mutableStateOf("") }
+
+    // session/search reads the whole engine, so it is asked as you type and shown above the list.
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it; onSearchSessions(it) },
+        placeholder = { Text("搜索会话") },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        modifier = Modifier.fillMaxWidth(),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+
+    if (query.isNotBlank() && searchHits.isNotEmpty()) {
+        searchHits.forEach { hit ->
+            ListRow(title = hit.sessionId, detail = hit.snippet, selected = false, onClick = {})
+        }
+    } else if (sessions.isEmpty()) {
         ListRow(title = "还没有会话", detail = status, selected = false, onClick = {})
     } else {
         sessions.forEach { session ->
@@ -372,8 +422,27 @@ private fun SessionsBody(
                 detail = session.detail,
                 selected = false,
                 onClick = { onOpen(session) },
+                onLongClick = { renaming = session; draftTitle = session.title },
             )
         }
+    }
+
+    renaming?.let { target ->
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("重命名会话") },
+            text = {
+                TextField(
+                    value = draftTitle,
+                    onValueChange = { draftTitle = it },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onRename(target, draftTitle); renaming = null }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("取消") } },
+        )
     }
 }
 
@@ -427,6 +496,8 @@ private fun ConversationBody(
             .padding(top = AoyuonDimens.Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The input follows the Fish Pocket composer: one soft rounded block, a plus on the left
+        // and a single primary control on the right (voice when empty, send when there is text).
         TextField(
             value = draft,
             onValueChange = { draft = it },
@@ -438,26 +509,35 @@ private fun ConversationBody(
                 )
             },
             modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = scheme.glassTint,
+                unfocusedContainerColor = scheme.glassTint,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+            maxLines = 4,
         )
         Box(
             Modifier
                 .padding(start = AoyuonDimens.Spacing.xs)
                 .clip(pill)
-                .background(scheme.surface)
+                .background(scheme.glassTint)
                 .clickable(role = Role.Button) { onVoice() }
                 .padding(horizontal = AoyuonDimens.Spacing.md, vertical = AoyuonDimens.Spacing.sm),
         ) {
             Text(
-                text = "🎤",
-                style = TextStyle(fontSize = AoyuonType.label),
+                text = "＋",
+                style = TextStyle(fontSize = AoyuonType.label, fontWeight = FontWeight.Medium),
                 color = scheme.onSurface,
             )
         }
+        val canSend = draft.trim().isNotEmpty()
         Box(
             Modifier
                 .padding(start = AoyuonDimens.Spacing.xs)
                 .clip(pill)
-                .background(scheme.accent)
+                .background(if (canSend) scheme.accent else scheme.glassTint)
                 .clickable(role = Role.Button) {
                     val text = draft.trim()
                     if (text.isNotEmpty()) {
@@ -468,9 +548,9 @@ private fun ConversationBody(
                 .padding(horizontal = AoyuonDimens.Spacing.lg, vertical = AoyuonDimens.Spacing.sm),
         ) {
             Text(
-                text = "发送",
+                text = if (canSend) "发送" else "🎤",
                 style = TextStyle(fontSize = AoyuonType.label, fontWeight = FontWeight.Medium),
-                color = scheme.surface,
+                color = if (canSend) scheme.surface else scheme.onSurfaceMuted,
             )
         }
     }
@@ -480,34 +560,40 @@ private fun ConversationBody(
 @Composable
 private fun ConversationRow(entry: DisplayEntry) {
     val scheme = LocalAoyuonSemantic.current
-    val label = when (entry) {
-        is DisplayEntry.User -> "我"
-        is DisplayEntry.AssistantText -> "Bot"
-        is DisplayEntry.Tool -> entry.name
-        is DisplayEntry.Status -> ""
-    }
-    val body = when (entry) {
-        is DisplayEntry.User -> entry.text
-        is DisplayEntry.AssistantText -> entry.text
-        is DisplayEntry.Tool -> entry.detail.orEmpty()
-        is DisplayEntry.Status -> entry.text
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = AoyuonDimens.Spacing.xxs),
-    ) {
-        if (label.isNotEmpty()) {
-            Text(
-                text = label,
-                style = TextStyle(fontSize = AoyuonType.caption),
-                color = scheme.onSurfaceMuted,
-            )
+    when (entry) {
+        // A user turn is a quiet bubble on the right; the assistant answers without one.
+        is DisplayEntry.User -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(
+                Modifier
+                    .widthIn(max = 320.dp)
+                    .background(scheme.glassTint, RoundedCornerShape(22.dp))
+                    .padding(horizontal = AoyuonDimens.Spacing.md, vertical = AoyuonDimens.Spacing.sm),
+            ) {
+                Text(
+                    text = entry.text,
+                    style = TextStyle(fontSize = AoyuonType.body),
+                    color = scheme.onSurface,
+                )
+            }
         }
-        Text(
-            text = body,
+        is DisplayEntry.AssistantText -> Text(
+            text = entry.text,
             style = TextStyle(fontSize = AoyuonType.body),
             color = scheme.onSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = AoyuonDimens.Spacing.xxs),
+        )
+        is DisplayEntry.Tool -> Text(
+            text = listOf(entry.name, entry.detail.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+        is DisplayEntry.Status -> Text(
+            text = entry.text,
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
         )
     }
 }
@@ -533,6 +619,8 @@ private fun BotsBody(
     workspacePathLabel: String,
     scheduleStatus: String,
     onScheduleEvery: () -> Unit,
+    scheduleTasks: List<io.aoyuon.dsh.domain.ScheduleTaskView>,
+    onRefreshScheduleTasks: () -> Unit,
     plugins: List<PluginEntry>,
     pluginsStatus: String,
     onRefreshPlugins: () -> Unit,
@@ -637,8 +725,26 @@ private fun BotsBody(
             color = scheme.onSurfaceMuted,
             modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
         )
+        Button(onClick = onRefreshScheduleTasks, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+            Text("读取任务")
+        }
         Button(onClick = onScheduleEvery, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
             Text("每分钟提醒一次")
+        }
+        scheduleTasks.take(6).forEach { task ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = AoyuonDimens.Spacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(task.title, style = TextStyle(fontSize = AoyuonType.caption), color = scheme.onGlass)
+                    Text(
+                        text = listOf(task.timing, task.status).filter { it.isNotEmpty() }.joinToString(" · "),
+                        style = TextStyle(fontSize = AoyuonType.caption),
+                        color = scheme.onSurfaceMuted,
+                    )
+                }
+            }
         }
     }
     GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
@@ -791,16 +897,26 @@ private fun SettingSwitchRow(label: String, checked: Boolean, onChange: (Boolean
 
 /** One session row, opaque on purpose: text on glass measured 2.87:1 on the device. */
 @Composable
-private fun ListRow(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun ListRow(
+    title: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
     val scheme = LocalAoyuonSemantic.current
     val shape = RoundedCornerShape(AoyuonDimens.Radius.md)
     Box(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) scheme.accent.copy(alpha = SELECTED_TINT) else scheme.surface)
-            .border(AoyuonDimens.Spacing.xxs / 4, scheme.glassStroke, shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .background(if (selected) scheme.accent.copy(alpha = SELECTED_TINT) else Color.Transparent)
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .padding(AoyuonDimens.Spacing.lg),
     ) {
         Column {

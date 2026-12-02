@@ -1,6 +1,7 @@
 package io.aoyuon.dsh.ui
 
 import android.Manifest
+import android.graphics.drawable.ColorDrawable
 import android.app.Activity
 import android.widget.Toast
 import android.speech.RecognizerIntent
@@ -31,6 +32,7 @@ import io.aoyuon.dsh.domain.LiveTextDelta
 import io.aoyuon.dsh.domain.LocalEngineAccess
 import io.aoyuon.dsh.domain.RemoteCall
 import io.aoyuon.dsh.domain.RemoteWorkspace
+import io.aoyuon.dsh.domain.ScheduleTaskView
 import io.aoyuon.dsh.domain.ScheduleTasks
 import io.aoyuon.dsh.domain.PluginCatalog
 import io.aoyuon.dsh.domain.ModelBridge
@@ -67,6 +69,8 @@ class SessionActivity : ComponentActivity() {
     private val workspacePreview = mutableStateOf("")
     private val workspaceFilesStatus = mutableStateOf("")
     private val scheduleStatus = mutableStateOf("")
+    private val scheduleTasks = mutableStateOf<List<ScheduleTaskView>>(emptyList())
+    private val sessionHits = mutableStateOf<List<io.aoyuon.dsh.domain.SessionHit>>(emptyList())
     private val plugins = mutableStateOf<List<PluginEntry>>(emptyList())
     private val modelChoices = mutableStateOf<List<ModelChoice>>(emptyList())
     private val modelStatus = mutableStateOf("")
@@ -194,23 +198,14 @@ class SessionActivity : ComponentActivity() {
                 }
             }, 10_000)
         }
-        if (intent?.getBooleanExtra(EXTRA_SCHEDULE_LIST_TEST, false) == true) {
-            val active = LocalEngineAccess.current()
-            if (active != null) {
-                main.postDelayed({
-                    Thread({
-                        runCatching { ScheduleTasks(active).listRaw() }
-                            .onSuccess { raw -> main.post { Log.i(TAG, "SCHEDULE_LIST ${raw.take(700)}") } }
-                            .onFailure { error -> main.post { Log.w(TAG, "SCHEDULE_LIST_FAIL ${error.message}") } }
-                    }, "aoyuon-schedule").start()
-                }, 9_000)
-            } else {
-                Log.w(TAG, "SCHEDULE_LIST_FAIL no engine connection")
-            }
-        }
         if (intent?.getBooleanExtra(EXTRA_SCHEDULE_TEST, false) == true) {
             main.postDelayed({ scheduleEveryMinute() }, 6_000)
         }
+        // The window itself has to be opaque: Android 16 hands the app an edge-to-edge surface and
+        // the system theme leaves it transparent, so the launcher wallpaper shows through.
+        window.setBackgroundDrawable(
+            ColorDrawable(if (darkMode.value) 0xFF0C0C0D.toInt() else 0xFFFFFFFF.toInt()),
+        )
         setContent {
             AoyuonTheme(dark = darkMode.value) {
                 CompositionLocalProvider(
@@ -249,10 +244,15 @@ class SessionActivity : ComponentActivity() {
                 onVoiceConsumed = { voiceText.value = "" },
                 scheduleStatus = scheduleStatus.value,
                 onScheduleEvery = ::scheduleEveryMinute,
+                scheduleTasks = scheduleTasks.value,
+                onRefreshScheduleTasks = ::refreshScheduleTasks,
                 plugins = plugins.value,
                 pluginsStatus = pluginsStatus.value,
                 onRefreshPlugins = ::refreshPlugins,
                 onTogglePlugin = ::togglePlugin,
+                searchHits = sessionHits.value,
+                onSearchSessions = ::searchSessions,
+                onRenameSession = ::renameSession,
             modelChoices = modelChoices.value,
             modelStatus = modelStatus.value,
             onRefreshModels = ::refreshModels,
@@ -589,6 +589,28 @@ class SessionActivity : ComponentActivity() {
     }
 
     /** Creates a one-minute repeating schedule for the open session; the reply lands in the chat. */
+    private fun refreshScheduleTasks() {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) {
+            scheduleStatus.value = "引擎未连接"
+            return
+        }
+        scheduleStatus.value = "读取中…"
+        Thread({
+            try {
+                val tasks = ScheduleTasks(connection).list()
+                main.post {
+                    scheduleTasks.value = tasks
+                    scheduleStatus.value = "定时任务 ${tasks.size} 项"
+                }
+                Log.i(TAG, "SCHEDULE_LIST rows=${tasks.size}")
+            } catch (error: Exception) {
+                main.post { scheduleStatus.value = "读取失败：${error.message}" }
+                Log.i(TAG, "SCHEDULE_LIST_FAIL ${error.message}")
+            }
+        }, "aoyuon-schedule-list").start()
+    }
+
     private fun scheduleEveryMinute() {
         val connection = LocalEngineAccess.current()
         if (connection == null) {
@@ -849,6 +871,40 @@ class SessionActivity : ComponentActivity() {
     /** Emitted from inside :domain, so the value in the line is the one that module returned. */
     private fun trace(line: String) {
         Log.i(TRACE_TAG, "DOMAIN $line")
+    }
+
+    /** session/search as you type: a query change asks the engine and paints the hits above the list. */
+    private fun searchSessions(query: String) {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) {
+            sessionHits.value = emptyList()
+            return
+        }
+        Thread({
+            try {
+                val hits = io.aoyuon.dsh.domain.SessionActions(connection).search(query)
+                main.post { sessionHits.value = hits }
+                Log.i(TAG, "SESSION_SEARCH q=${query.take(24)} hits=${hits.size}")
+            } catch (error: Exception) {
+                main.post { sessionHits.value = emptyList() }
+                Log.i(TAG, "SESSION_SEARCH_FAIL ${error.message}")
+            }
+        }, "aoyuon-session-search").start()
+    }
+
+    /** session/rename from the long-press dialog; the list reloads so the new title shows. */
+    private fun renameSession(sessionId: String, title: String) {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) return
+        Thread({
+            try {
+                io.aoyuon.dsh.domain.SessionActions(connection).rename(sessionId, title)
+                Log.i(TAG, "SESSION_RENAME id=$sessionId")
+                main.post { load() }
+            } catch (error: Exception) {
+                Log.i(TAG, "SESSION_RENAME_FAIL ${error.message}")
+            }
+        }, "aoyuon-session-rename").start()
     }
 
     private companion object {
