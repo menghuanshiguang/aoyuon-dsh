@@ -5,7 +5,7 @@
   "type": "module",
   "description": "The PC side of docs/04: an MCP server whose tools live in the workspace it was started in.",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test",
     "start": "node src/server.mjs"
   },
   "engines": {
