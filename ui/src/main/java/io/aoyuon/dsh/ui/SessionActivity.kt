@@ -31,6 +31,8 @@ import io.aoyuon.dsh.domain.RemoteWorkspaces
 import io.aoyuon.dsh.domain.SessionCatalog
 import io.aoyuon.dsh.domain.SessionCatalogReport
 import io.aoyuon.dsh.domain.SessionSummary
+import io.aoyuon.dsh.domain.WorkspaceEntry
+import io.aoyuon.dsh.domain.WorkspaceFiles
 import java.io.File
 import java.util.Locale
 
@@ -50,6 +52,8 @@ class SessionActivity : ComponentActivity() {
     private val conversation = mutableStateOf<List<DisplayEntry>>(emptyList())
     private val conversationStatus = mutableStateOf("")
     private val selectedSessionId = mutableStateOf<String?>(null)
+    private val workspaceFiles = mutableStateOf<List<WorkspaceEntry>>(emptyList())
+    private val workspaceFilesStatus = mutableStateOf("")
     private var pendingPrompt: String? = null
     private var promptSent = false
     private var workspace: RemoteWorkspace? = null
@@ -137,6 +141,9 @@ class SessionActivity : ComponentActivity() {
                             onRemotePython = ::pythonThroughRelay,
                             onRemoteGpuInfo = ::gpuInfoThroughRelay,
                             onRemoteGpuImage = ::gpuImageThroughRelay,
+                            workspaceFiles = workspaceFiles.value,
+                            workspaceStatus = workspaceFilesStatus.value,
+                            onRefreshWorkspace = ::refreshWorkspace,
                             dark = darkMode.value,
                             onDarkChange = { enabled ->
                                 darkMode.value = enabled
@@ -434,6 +441,39 @@ class SessionActivity : ComponentActivity() {
                 )
             }
         }, "aoyuon-turn").start()
+    }
+
+    /**
+     * The engine's own workspace listing for the open session. Scope is the session the engine
+     * minted, not a path: the engine decides what this session may see.
+     */
+    private fun refreshWorkspace() {
+        val connection = LocalEngineAccess.current()
+        val scope = selectedSessionId.value?.removePrefix(ENGINE_ID_PREFIX)
+        if (connection == null || scope.isNullOrBlank()) {
+            workspaceFilesStatus.value = "先在会话页打开一个会话"
+            return
+        }
+        workspaceFilesStatus.value = "读取中…"
+        Thread(
+            {
+                runCatching { WorkspaceFiles(connection).list(scope, ".") }
+                    .onSuccess { entries ->
+                        main.post {
+                            workspaceFiles.value = entries
+                            workspaceFilesStatus.value = "工作区 ${entries.size} 项"
+                            Log.i(TAG, "WORKSPACE_LIST rows=${entries.size}")
+                        }
+                    }
+                    .onFailure { error ->
+                        main.post {
+                            workspaceFilesStatus.value = "读取失败：${error.message}"
+                            Log.i(TAG, "WORKSPACE_FAIL ${error.message}")
+                        }
+                    }
+            },
+            "aoyuon-workspace",
+        ).start()
     }
 
     private fun load() {

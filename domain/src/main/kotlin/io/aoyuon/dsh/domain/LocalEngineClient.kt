@@ -5,6 +5,8 @@ import io.aoyuon.dsh.protocol.EngineHealth
 import io.aoyuon.dsh.protocol.RemoteMethods
 import io.aoyuon.dsh.protocol.SessionCreateContract
 import io.aoyuon.dsh.protocol.SessionListContract
+import io.aoyuon.dsh.protocol.WorkspaceFilesListContract
+import io.aoyuon.dsh.protocol.WorkspaceFilesReadContract
 import java.io.Closeable
 import java.io.IOException
 import java.net.Proxy
@@ -94,6 +96,34 @@ class LocalEngineConnection internal constructor(
             }
         }
     }
+
+    /** One workspace listing for a session: the engine's workspaceFiles/list answer, as-is. */
+    @Throws(IOException::class)
+    fun listWorkspaceFiles(sessionId: String, path: String): WorkspaceFilesListContract.ResultValue =
+        transport.call(
+            WorkspaceFilesListContract.descriptor,
+            buildJsonObject {
+                put("workspaceFileScopeId", sessionId)
+                put("path", path)
+            },
+        )
+
+    /** A bounded read of one workspace file: the engine's workspaceFiles/read answer, as-is. */
+    @Throws(IOException::class)
+    fun readWorkspaceFile(sessionId: String, path: String, limit: Int = 4000): WorkspaceFilesReadContract.ResultValue =
+        transport.call(
+            WorkspaceFilesReadContract.descriptor,
+            buildJsonObject {
+                put("workspaceFileScopeId", sessionId)
+                put("path", path)
+                put(
+                    "range",
+                    buildJsonObject {
+                        put("limit", limit)
+                    },
+                )
+            },
+        )
 
     override fun close() = transport.close()
 }

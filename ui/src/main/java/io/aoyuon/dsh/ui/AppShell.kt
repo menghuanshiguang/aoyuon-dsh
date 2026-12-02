@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import io.aoyuon.dsh.designsystem.LocalAoyuonSemantic
 import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
 import io.aoyuon.dsh.domain.DisplayEntry
 import io.aoyuon.dsh.domain.SessionSummary
+import io.aoyuon.dsh.domain.WorkspaceEntry
 
 /** The three tabs, `docs/15` IA: the bottom bar, in this order. */
 enum class AppTab(val label: String) {
@@ -95,6 +97,9 @@ fun AoyuonApp(
     onRemotePython: () -> Unit = {},
     onRemoteGpuInfo: () -> Unit = {},
     onRemoteGpuImage: () -> Unit = {},
+    workspaceFiles: List<WorkspaceEntry> = emptyList(),
+    workspaceStatus: String = "",
+    onRefreshWorkspace: () -> Unit = {},
     dark: Boolean = false,
     onDarkChange: (Boolean) -> Unit = {},
     degraded: Boolean = false,
@@ -175,6 +180,9 @@ fun AoyuonApp(
                             onPython = onRemotePython,
                             onGpuInfo = onRemoteGpuInfo,
                             onGpuImage = onRemoteGpuImage,
+                            workspaceFiles = workspaceFiles,
+                            workspaceStatus = workspaceStatus,
+                            onRefreshWorkspace = onRefreshWorkspace,
                         )
                         else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange, speakReplies, onSpeakRepliesChange)
                     }
@@ -438,6 +446,9 @@ private fun BotsBody(
     onPython: () -> Unit,
     onGpuInfo: () -> Unit,
     onGpuImage: () -> Unit,
+    workspaceFiles: List<WorkspaceEntry>,
+    workspaceStatus: String,
+    onRefreshWorkspace: () -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     GlassContentPlate {
@@ -469,6 +480,37 @@ private fun BotsBody(
             onGpuImage = onGpuImage,
             modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm),
         )
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "工作区文件", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = if (workspaceStatus.isEmpty()) {
+                "引擎当前会话能看到的工作区；先在会话页打开一个会话。"
+            } else {
+                workspaceStatus
+            },
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+        Button(onClick = onRefreshWorkspace, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+            Text("刷新工作区")
+        }
+        workspaceFiles.take(8).forEach { entry ->
+            Row(Modifier.fillMaxWidth().padding(top = AoyuonDimens.Spacing.xxs)) {
+                Text(
+                    text = if (entry.isDirectory) "▸ ${entry.name}" else "· ${entry.name}",
+                    style = TextStyle(fontSize = AoyuonType.body),
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (entry.isDirectory) "目录" else formatBytes(entry.size),
+                    style = TextStyle(fontSize = AoyuonType.caption),
+                    color = scheme.onSurfaceMuted,
+                )
+            }
+        }
     }
 }
 
@@ -647,4 +689,11 @@ private fun BottomTabBar(tab: AppTab, onSelect: (AppTab) -> Unit, modifier: Modi
             }
         }
     }
+}
+
+private fun formatBytes(size: Long?): String = when {
+    size == null || size < 0 -> ""
+    size < 1024 -> "$size B"
+    size < 1024 * 1024 -> "${size / 1024} KB"
+    else -> "${size / (1024 * 1024)} MB"
 }

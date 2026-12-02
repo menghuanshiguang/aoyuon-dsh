@@ -65,8 +65,10 @@ object ConnectionWire {
         Json.parseToJsonElement(body) as? JsonObject ?: throw IOException("Expected a Connection object")
 
     private fun remoteFailure(method: String, error: JsonElement?): IOException {
-        val code = ((error as? JsonObject)?.get("code") as? JsonPrimitive)?.content
+        val envelope = error as? JsonObject
+        val code = (envelope?.get("code") as? JsonPrimitive)?.content
             ?.takeIf { Regex("[A-Za-z0-9_/-]{1,80}").matches(it) } ?: "unknown"
-        return IOException("$method failed: $code")
+        val detail = (envelope?.get("message") as? JsonPrimitive)?.content?.take(200)
+        return IOException(if (detail.isNullOrBlank()) "$method failed: $code" else "$method failed: $code ($detail)")
     }
 }
