@@ -161,7 +161,10 @@ fun AoyuonApp(
                             start = AoyuonDimens.Spacing.lg,
                             end = AoyuonDimens.Spacing.lg,
                             top = AoyuonDimens.Spacing.xxl * 3,
-                            bottom = AoyuonDimens.Spacing.xxl * 2,
+                            // The bottom bar floats over this layer, so the page needs to end above
+                            // it: with a smaller inset the last card's buttons sat under the bar and
+                            // a tap landed on the tab row instead.
+                            bottom = AoyuonDimens.Spacing.xxl * 6,
                         ),
                     verticalArrangement = Arrangement.spacedBy(AoyuonDimens.Spacing.sm),
                 ) {
