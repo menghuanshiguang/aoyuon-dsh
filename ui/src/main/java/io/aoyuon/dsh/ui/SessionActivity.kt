@@ -1,8 +1,16 @@
 package io.aoyuon.dsh.ui
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +32,7 @@ import io.aoyuon.dsh.domain.SessionCatalog
 import io.aoyuon.dsh.domain.SessionCatalogReport
 import io.aoyuon.dsh.domain.SessionSummary
 import java.io.File
+import java.util.Locale
 
 /**
  * The page reads `:domain` and nothing below it. Two paths, both labelled on screen:
@@ -45,9 +54,15 @@ class SessionActivity : ComponentActivity() {
     private var promptSent = false
     private var workspace: RemoteWorkspace? = null
     private val main = Handler(Looper.getMainLooper())
+    private var foreground = false
+    private var speakReplies = false
+    private var ttsReady = false
+    private var tts: TextToSpeech? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        speakReplies = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_SPEAK, false)
+        askForNotificationPermission()
         intent?.getStringExtra(PerfScenario.EXTRA)?.let { scenario.value = it }
         degraded.value =
             intent?.getBooleanExtra(EXTRA_GLASS_DEGRADED, false) == true ||
@@ -67,7 +82,14 @@ class SessionActivity : ComponentActivity() {
         }
         val shellSidebar = intent?.getBooleanExtra(EXTRA_SHELL_SIDEBAR, false) == true
         val shellSession = intent?.getStringExtra(EXTRA_SHELL_SESSION)?.takeIf { it.isNotEmpty() }
-        val shellPrompt = intent?.getStringExtra(EXTRA_SHELL_PROMPT)?.takeIf { it.isNotEmpty() }
+        // System share (docs/06 三档「系统分享接收」): whatever the owner sends from another app
+        // becomes this conversation's next turn — the same path a launch prompt takes, so a share
+        // needs no input the device executor does not have.
+        val sharedText =
+            intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val shellPrompt =
+            intent?.getStringExtra(EXTRA_SHELL_PROMPT)?.takeIf { it.isNotEmpty() } ?: sharedText
+        if (sharedText != null) evidence("SHELL_SHARE chars=${sharedText.length}")
         evidence(
             "SHELL_START tab=${shellTab.name} sidebar=$shellSidebar session=${if (shellSession == null) "none" else "set"}" +
                 " prompt=${if (shellPrompt == null) "none" else shellPrompt.length}",
@@ -124,6 +146,13 @@ class SessionActivity : ComponentActivity() {
                             onDegradedChange = { enabled ->
                                 degraded.value = enabled
                                 Log.i(TAG, "SETTINGS degraded=$enabled")
+                            },
+                            speakReplies = speakReplies,
+                            onSpeakRepliesChange = { enabled ->
+                                speakReplies = enabled
+                                getSharedPreferences(PREFS, MODE_PRIVATE)
+                                    .edit().putBoolean(KEY_SPEAK, enabled).apply()
+                                Log.i(TAG, "SETTINGS speak=$enabled")
                             },
                             startTab = shellTab,
                             startWithSidebar = shellSidebar,
@@ -305,6 +334,74 @@ class SessionActivity : ComponentActivity() {
      * One turn, off the main thread. Both paths are labelled: no engine connection at all is a
      * different failure from a turn the engine refused, and the log line says which one happened.
      */
+    override fun onStart() {
+        super.onStart()
+        foreground = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The reply that lands while the owner is away is the case the notification exists for;
+        // one that lands while the page is up would only be a second copy of the same text.
+        foreground = false
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
+        super.onDestroy()
+    }
+
+    private fun askForNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+    }
+
+    /** TTS is opted into on the settings page; an empty answer or an off switch says nothing. */
+    private fun speakIfAsked(text: String) {
+        if (!speakReplies || text.isEmpty()) return
+        val engine = tts ?: TextToSpeech(this) { state ->
+            ttsReady = state == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale.getDefault()
+        }.also { tts = it }
+        if (!ttsReady) return
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aoyuon-reply")
+    }
+
+    /** Only while the page is not in front: the owner asked to be told when the answer arrives. */
+    private fun notifyReply(text: String) {
+        if (foreground || text.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val builder =
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "会话回复", NotificationManager.IMPORTANCE_DEFAULT),
+                )
+                Notification.Builder(this, CHANNEL_ID)
+            } else {
+                Notification.Builder(this)
+            }
+        val body = text.lineSequence().joinToString(" ").take(NOTIFICATION_MAX)
+        val notification =
+            builder
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("回复已收到")
+                .setContentText(body)
+                .setAutoCancel(true)
+                .build()
+        manager.notify(NOTIFICATION_ID, notification)
+        Log.i(TAG, "NOTIFY_REPLY chars=${text.length}")
+    }
+
     private fun sendPrompt(rawSessionId: String, text: String) {
         val connection = LocalEngineAccess.current()
         if (connection == null) {
@@ -324,6 +421,8 @@ class SessionActivity : ComponentActivity() {
                             "CONVERSATION_REPLY session=${reply.sessionId} turn=${reply.turn}" +
                                 " deltas=${reply.deltas} chars=${reply.text.length}",
                         )
+                        speakIfAsked(reply.text)
+                        notifyReply(reply.text)
                     },
                     { error ->
                         conversationStatus.value = "发送失败：${error.javaClass.simpleName}"
@@ -416,6 +515,14 @@ class SessionActivity : ComponentActivity() {
         const val EXTRA_SHELL_SIDEBAR = "aoyuon.shell.sidebar"
         const val EXTRA_SHELL_SESSION = "aoyuon.shell.session"
         const val EXTRA_SHELL_PROMPT = "aoyuon.shell.prompt"
+
+        // The reply conveniences from docs/06 三档: speak it, or tell the owner it landed.
+        const val PREFS = "dsh"
+        const val KEY_SPEAK = "speak_replies"
+        const val CHANNEL_ID = "aoyuon-replies"
+        const val NOTIFICATION_ID = 7
+        const val NOTIFICATION_MAX = 120
+        const val REQUEST_NOTIFICATIONS = 41
 
         /** The catalog prefixes its rows so a row is never mistaken for a raw engine id. */
         const val ENGINE_ID_PREFIX = "engine:"

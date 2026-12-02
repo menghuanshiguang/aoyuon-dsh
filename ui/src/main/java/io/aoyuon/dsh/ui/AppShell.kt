@@ -99,6 +99,8 @@ fun AoyuonApp(
     onDarkChange: (Boolean) -> Unit = {},
     degraded: Boolean = false,
     onDegradedChange: (Boolean) -> Unit = {},
+    speakReplies: Boolean = false,
+    onSpeakRepliesChange: (Boolean) -> Unit = {},
     startTab: AppTab = AppTab.Sessions,
     startWithSidebar: Boolean = false,
     startSessionId: String? = null,
@@ -174,7 +176,7 @@ fun AoyuonApp(
                             onGpuInfo = onRemoteGpuInfo,
                             onGpuImage = onRemoteGpuImage,
                         )
-                        else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange)
+                        else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange, speakReplies, onSpeakRepliesChange)
                     }
                 }
             }
@@ -476,6 +478,8 @@ private fun SettingsBody(
     onDarkChange: (Boolean) -> Unit,
     degraded: Boolean,
     onDegradedChange: (Boolean) -> Unit,
+    speakReplies: Boolean,
+    onSpeakRepliesChange: (Boolean) -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     val prefs = LocalContext.current.getSharedPreferences("dsh", Context.MODE_PRIVATE)
@@ -484,6 +488,16 @@ private fun SettingsBody(
         Text(text = "外观", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
         SettingSwitchRow("深色模式", dark, onDarkChange)
         SettingSwitchRow("降级玻璃（省电）", degraded, onDegradedChange)
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "回复", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        SettingSwitchRow("朗读回复（TTS）", speakReplies, onSpeakRepliesChange)
+        Text(
+            text = "回复到达时用系统语音念一遍；后台到达时还会发一条通知。",
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
     }
     GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
         Text(text = "模型", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
