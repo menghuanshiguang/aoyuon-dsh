@@ -35,7 +35,13 @@ class ScheduleTasks(private val connection: LocalEngineConnection) {
         connection.invoke(CREATE, args)
     }
 
-    fun list(): JsonElement = connection.invoke(LIST, JsonObject(emptyMap()))
+    fun list(): JsonElement = connection.invoke(
+        LIST,
+        kotlinx.serialization.json.buildJsonObject { put("request", kotlinx.serialization.json.buildJsonObject { put("limit", 20) }) },
+    )
+
+    /** The engine's task list as text, so the UI module does not need kotlinx.serialization. */
+    fun listRaw(): String = list().toString()
 
     private companion object {
         val CREATE = RemoteMethod<JsonElement>(

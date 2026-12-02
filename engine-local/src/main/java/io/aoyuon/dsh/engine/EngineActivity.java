@@ -247,7 +247,7 @@ public final class EngineActivity extends Activity {
             "aoyuon.shell.tab", "aoyuon.shell.sidebar", "aoyuon.shell.session", "aoyuon.shell.prompt",
             // The Bot page's buttons do not take taps on this phone, so the schedule smoke test is
             // asked for at launch and carried through with the rest (docs/19 §5).
-            "aoyuon.schedule.test", "aoyuon.plugin.test", "aoyuon.speech.test", "aoyuon.model.test", "aoyuon.select.model.test"
+            "aoyuon.schedule.test", "aoyuon.plugin.test", "aoyuon.speech.test", "aoyuon.model.test", "aoyuon.select.model.test", "aoyuon.schedule.list.test"
     };
 
     /** Open the :ui page on the connection this process already owns; :ui reads it through :domain. */

@@ -167,6 +167,20 @@ class SessionActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_PLUGIN_TEST, false) == true) {
             main.postDelayed({ refreshPlugins() }, 5_000)
         }
+        if (intent?.getBooleanExtra(EXTRA_SCHEDULE_LIST_TEST, false) == true) {
+            val active = LocalEngineAccess.current()
+            if (active != null) {
+                main.postDelayed({
+                    Thread({
+                        runCatching { ScheduleTasks(active).listRaw() }
+                            .onSuccess { raw -> main.post { Log.i(TAG, "SCHEDULE_LIST ${raw.take(700)}") } }
+                            .onFailure { error -> main.post { Log.w(TAG, "SCHEDULE_LIST_FAIL ${error.message}") } }
+                    }, "aoyuon-schedule").start()
+                }, 9_000)
+            } else {
+                Log.w(TAG, "SCHEDULE_LIST_FAIL no engine connection")
+            }
+        }
         if (intent?.getBooleanExtra(EXTRA_SCHEDULE_TEST, false) == true) {
             main.postDelayed({ scheduleEveryMinute() }, 6_000)
         }
@@ -759,6 +773,7 @@ class SessionActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_SCHEDULE_TEST = "aoyuon.schedule.test"
+        const val EXTRA_SCHEDULE_LIST_TEST = "aoyuon.schedule.list.test"
         const val EXTRA_PLUGIN_TEST = "aoyuon.plugin.test"
         const val EXTRA_SPEECH_TEST = "aoyuon.speech.test"
         const val EXTRA_MODEL_TEST = "aoyuon.model.test"
