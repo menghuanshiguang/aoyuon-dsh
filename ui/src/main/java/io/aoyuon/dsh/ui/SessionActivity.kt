@@ -33,7 +33,10 @@ import io.aoyuon.dsh.domain.RemoteCall
 import io.aoyuon.dsh.domain.RemoteWorkspace
 import io.aoyuon.dsh.domain.ScheduleTasks
 import io.aoyuon.dsh.domain.PluginCatalog
+import io.aoyuon.dsh.domain.ModelBridge
+import io.aoyuon.dsh.domain.ModelChoice
 import io.aoyuon.dsh.domain.PluginEntry
+import io.aoyuon.dsh.domain.SpeechBridge
 import io.aoyuon.dsh.domain.RemoteWorkspaces
 import io.aoyuon.dsh.domain.SessionCatalog
 import io.aoyuon.dsh.domain.SessionCatalogReport
@@ -63,6 +66,8 @@ class SessionActivity : ComponentActivity() {
     private val workspaceFilesStatus = mutableStateOf("")
     private val scheduleStatus = mutableStateOf("")
     private val plugins = mutableStateOf<List<PluginEntry>>(emptyList())
+    private val modelChoices = mutableStateOf<List<ModelChoice>>(emptyList())
+    private val modelStatus = mutableStateOf("")
     private val pluginsStatus = mutableStateOf("")
     private var pendingPrompt: String? = null
     private var promptSent = false
@@ -131,6 +136,34 @@ class SessionActivity : ComponentActivity() {
         }
         // The Bot page's buttons do not receive taps on this phone build, so the scheduled job is
         // reachable from the launch extras as well: the same call the button makes, driven by adb.
+        if (intent?.getBooleanExtra(EXTRA_SELECT_MODEL_TEST, false) == true) {
+            Log.i(TAG, "MODEL_HOOK armed")
+            main.postDelayed({ selectModelFor("session-c61fa7eb-bb2f-4033-ba7d-7009a67ba177", "deepseek-official", "deepseek-v4-pro", "DeepSeek · DeepSeek-V4-Pro") }, 6_000)
+        }
+        if (intent?.getBooleanExtra(EXTRA_MODEL_TEST, false) == true) {
+            val active = LocalEngineAccess.current()
+            if (active == null) {
+                Log.w(TAG, "MODEL_FAIL no engine connection")
+            } else {
+                Thread({
+                    runCatching { ModelBridge(active).catalogRaw() }
+                        .onSuccess { raw -> main.post { Log.i(TAG, "MODEL_CATALOG ${raw.take(2000)}") } }
+                        .onFailure { error -> main.post { Log.w(TAG, "MODEL_FAIL ${error.message}") } }
+                }, "aoyuon-model").start()
+            }
+        }
+        if (intent?.getBooleanExtra(EXTRA_SPEECH_TEST, false) == true) {
+            val active = LocalEngineAccess.current()
+            if (active == null) {
+                Log.w(TAG, "SPEECH_FAIL no engine connection")
+            } else {
+                Thread({
+                    runCatching { SpeechBridge(active).catalogRaw() }
+                        .onSuccess { raw -> main.post { Log.i(TAG, "SPEECH_CATALOG ${raw.take(1200)}") } }
+                        .onFailure { error -> main.post { Log.w(TAG, "SPEECH_FAIL ${error.message}") } }
+                }, "aoyuon-speech").start()
+            }
+        }
         if (intent?.getBooleanExtra(EXTRA_PLUGIN_TEST, false) == true) {
             main.postDelayed({ refreshPlugins() }, 5_000)
         }
@@ -179,6 +212,10 @@ class SessionActivity : ComponentActivity() {
                 pluginsStatus = pluginsStatus.value,
                 onRefreshPlugins = ::refreshPlugins,
                 onTogglePlugin = ::togglePlugin,
+            modelChoices = modelChoices.value,
+            modelStatus = modelStatus.value,
+            onRefreshModels = ::refreshModels,
+            onSelectModel = ::selectModel,
                             workspaceFiles = workspaceFiles.value,
                             workspaceStatus = workspaceFilesStatus.value,
                             onRefreshWorkspace = ::refreshWorkspace,
@@ -399,6 +436,64 @@ class SessionActivity : ComponentActivity() {
     }
 
     /** Lists what the engine's plugin manager holds; the page never invents an inventory. */
+    private fun refreshModels() {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) {
+            modelStatus.value = "引擎未连接"
+            return
+        }
+        modelStatus.value = "读取中…"
+        Thread({
+            runCatching { ModelBridge(connection).catalogRaw() }
+                .onSuccess { raw ->
+                    main.post {
+                        modelChoices.value = ModelBridge(connection).parseCatalog(raw)
+                        modelStatus.value = if (modelChoices.value.isEmpty()) "没有可选模型" else "可用模型 ${modelChoices.value.size} 个"
+                        Log.i(TAG, "MODEL_LIST rows=${modelChoices.value.size}")
+                    }
+                }
+                .onFailure { error ->
+                    main.post {
+                        modelStatus.value = "读取失败：${error.message}"
+                        Log.w(TAG, "MODEL_FAIL ${error.message}")
+                    }
+                }
+        }, "aoyuon-model").start()
+    }
+
+    private fun selectModel(provider: String, model: String, label: String) {
+        val scope = selectedSessionId.value?.removePrefix(ENGINE_ID_PREFIX)
+        if (scope.isNullOrEmpty()) {
+            modelStatus.value = "先在会话页打开一个会话"
+            return
+        }
+        selectModelFor(scope, provider, model, label)
+    }
+
+    private fun selectModelFor(scope: String, provider: String, model: String, label: String) {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) {
+            modelStatus.value = "引擎未连接"
+            return
+        }
+        modelStatus.value = "切换中…"
+        Thread({
+            runCatching { ModelBridge(connection).selectRaw(scope, provider, model, null) }
+                .onSuccess { raw ->
+                    main.post {
+                        modelStatus.value = "已切换：$label"
+                        Log.i(TAG, "MODEL_SELECT session=$scope provider=$provider model=$model selected=${raw.take(160)}")
+                    }
+                }
+                .onFailure { error ->
+                    main.post {
+                        modelStatus.value = "切换失败：${error.message}"
+                        Log.w(TAG, "MODEL_FAIL ${error.message}")
+                    }
+                }
+        }, "aoyuon-model").start()
+    }
+
     private fun refreshPlugins() {
         val connection = LocalEngineAccess.current()
         if (connection == null) {
@@ -665,6 +760,9 @@ class SessionActivity : ComponentActivity() {
     private companion object {
         const val EXTRA_SCHEDULE_TEST = "aoyuon.schedule.test"
         const val EXTRA_PLUGIN_TEST = "aoyuon.plugin.test"
+        const val EXTRA_SPEECH_TEST = "aoyuon.speech.test"
+        const val EXTRA_MODEL_TEST = "aoyuon.model.test"
+        const val EXTRA_SELECT_MODEL_TEST = "aoyuon.select.model.test"
         const val TAG = "AoyuonUi"
         const val TRACE_TAG = "AoyuonUiDomain"
 

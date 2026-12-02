@@ -119,6 +119,10 @@ class LocalEngineConnection internal constructor(
     fun invoke(method: RemoteMethod<JsonElement>, args: kotlinx.serialization.json.JsonObject): JsonElement =
         transport.call(method, args)
 
+    /** Typed call for contracts that do publish a result schema (speech, sessions, …). */
+    fun <R> call(method: RemoteMethod<R>, args: kotlinx.serialization.json.JsonObject): R =
+        transport.call(method, args)
+
     /** A bounded read of one workspace file: the engine's workspaceFiles/read answer, as-is. */
     @Throws(IOException::class)
     fun readWorkspaceFile(sessionId: String, path: String, limit: Int = 4000): WorkspaceFilesReadContract.ResultValue =

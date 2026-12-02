@@ -59,6 +59,7 @@ import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
 import io.aoyuon.dsh.domain.DisplayEntry
 import io.aoyuon.dsh.domain.SessionSummary
 import io.aoyuon.dsh.domain.PluginEntry
+import io.aoyuon.dsh.domain.ModelChoice
 import io.aoyuon.dsh.domain.WorkspaceEntry
 
 /** The three tabs, `docs/15` IA: the bottom bar, in this order. */
@@ -122,6 +123,10 @@ fun AoyuonApp(
     pluginsStatus: String = "",
     onRefreshPlugins: () -> Unit = {},
     onTogglePlugin: (String, Boolean) -> Unit = { _, _ -> },
+    modelChoices: List<ModelChoice> = emptyList(),
+    modelStatus: String = "",
+    onRefreshModels: () -> Unit = {},
+    onSelectModel: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
     var tab by remember { mutableStateOf(startTab) }
     var drawerOpen by remember { mutableStateOf(startWithSidebar) }
@@ -205,8 +210,23 @@ fun AoyuonApp(
                             pluginsStatus = pluginsStatus,
                             onRefreshPlugins = onRefreshPlugins,
                             onTogglePlugin = onTogglePlugin,
+                            modelChoices = modelChoices,
+                            modelStatus = modelStatus,
+                            onRefreshModels = onRefreshModels,
+                            onSelectModel = onSelectModel,
                         )
-                        else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange, speakReplies, onSpeakRepliesChange)
+                        else -> SettingsBody(
+                            dark,
+                            onDarkChange,
+                            degraded,
+                            onDegradedChange,
+                            speakReplies,
+                            onSpeakRepliesChange,
+                            modelChoices,
+                            modelStatus,
+                            onRefreshModels,
+                            onSelectModel,
+                        )
                     }
                 }
             }
@@ -501,6 +521,10 @@ private fun BotsBody(
     pluginsStatus: String,
     onRefreshPlugins: () -> Unit,
     onTogglePlugin: (String, Boolean) -> Unit,
+    modelChoices: List<ModelChoice>,
+    modelStatus: String,
+    onRefreshModels: () -> Unit,
+    onSelectModel: (String, String, String) -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     GlassContentPlate {
@@ -618,6 +642,10 @@ private fun SettingsBody(
     onDegradedChange: (Boolean) -> Unit,
     speakReplies: Boolean,
     onSpeakRepliesChange: (Boolean) -> Unit,
+    modelChoices: List<ModelChoice>,
+    modelStatus: String,
+    onRefreshModels: () -> Unit,
+    onSelectModel: (String, String, String) -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     val prefs = LocalContext.current.getSharedPreferences("dsh", Context.MODE_PRIVATE)
@@ -645,6 +673,38 @@ private fun SettingsBody(
             color = scheme.onSurfaceMuted,
             modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
         )
+        if (modelStatus.isNotEmpty()) {
+            Text(
+                text = modelStatus,
+                style = TextStyle(fontSize = AoyuonType.caption),
+                color = scheme.onSurfaceMuted,
+                modifier = Modifier.padding(top = AoyuonDimens.Spacing.xs),
+            )
+        }
+        Button(onClick = onRefreshModels, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+            Text(text = "读取可用模型")
+        }
+        for (choice in modelChoices) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelectModel(choice.provider, choice.model, choice.label) }
+                    .padding(vertical = AoyuonDimens.Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = choice.label,
+                    style = TextStyle(fontSize = AoyuonType.body),
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "切换",
+                    style = TextStyle(fontSize = AoyuonType.caption),
+                    color = scheme.onSurfaceMuted,
+                )
+            }
+        }
         TextField(
             value = apiKey,
             onValueChange = {
