@@ -6,7 +6,11 @@ import io.aoyuon.dsh.protocol.RemoteMethods
 import io.aoyuon.dsh.protocol.SessionCreateContract
 import io.aoyuon.dsh.protocol.SessionListContract
 import io.aoyuon.dsh.protocol.WorkspaceFilesListContract
+import io.aoyuon.dsh.protocol.RemoteMethod
+import io.aoyuon.dsh.protocol.RemoteMode
+import io.aoyuon.dsh.protocol.RemoteParameter
 import io.aoyuon.dsh.protocol.WorkspaceFilesReadContract
+import kotlinx.serialization.json.JsonElement
 import java.io.Closeable
 import java.io.IOException
 import java.net.Proxy
@@ -15,7 +19,6 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
@@ -107,6 +110,14 @@ class LocalEngineConnection internal constructor(
                 put("path", path)
             },
         )
+
+    /**
+     * Calls any unary remote method whose schema the client does not model, keeping the answer as
+     * raw JSON. Used for the schedule surface, whose result types are unions the app does not need.
+     */
+    @Throws(IOException::class)
+    fun invoke(method: RemoteMethod<JsonElement>, args: kotlinx.serialization.json.JsonObject): JsonElement =
+        transport.call(method, args)
 
     /** A bounded read of one workspace file: the engine's workspaceFiles/read answer, as-is. */
     @Throws(IOException::class)

@@ -115,6 +115,8 @@ fun AoyuonApp(
     voiceText: String = "",
     onVoice: () -> Unit = {},
     onVoiceConsumed: () -> Unit = {},
+    scheduleStatus: String = "",
+    onScheduleEvery: () -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(startTab) }
     var drawerOpen by remember { mutableStateOf(startWithSidebar) }
@@ -189,6 +191,8 @@ fun AoyuonApp(
                             workspaceFiles = workspaceFiles,
                             workspaceStatus = workspaceStatus,
                             onRefreshWorkspace = onRefreshWorkspace,
+                            scheduleStatus = scheduleStatus,
+                            onScheduleEvery = onScheduleEvery,
                         )
                         else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange, speakReplies, onSpeakRepliesChange)
                     }
@@ -479,6 +483,8 @@ private fun BotsBody(
     workspaceFiles: List<WorkspaceEntry>,
     workspaceStatus: String,
     onRefreshWorkspace: () -> Unit,
+    scheduleStatus: String,
+    onScheduleEvery: () -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     GlassContentPlate {
@@ -540,6 +546,20 @@ private fun BotsBody(
                     color = scheme.onSurfaceMuted,
                 )
             }
+        }
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "定时任务", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = scheduleStatus.ifEmpty {
+                "让引擎按时间给当前会话发指令：这里先做一个每分钟的测试任务，到点后回复会出现在会话里。"
+            },
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+        Button(onClick = onScheduleEvery, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+            Text("每分钟提醒一次")
         }
     }
 }

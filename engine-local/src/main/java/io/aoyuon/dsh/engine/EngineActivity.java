@@ -244,7 +244,10 @@ public final class EngineActivity extends Activity {
 
     /** The :ui shell's launch extras, forwarded because this activity is the one `am start` reaches. */
     private static final String[] SHELL_EXTRAS = {
-            "aoyuon.shell.tab", "aoyuon.shell.sidebar", "aoyuon.shell.session", "aoyuon.shell.prompt"
+            "aoyuon.shell.tab", "aoyuon.shell.sidebar", "aoyuon.shell.session", "aoyuon.shell.prompt",
+            // The Bot page's buttons do not take taps on this phone, so the schedule smoke test is
+            // asked for at launch and carried through with the rest (docs/19 §5).
+            "aoyuon.schedule.test"
     };
 
     /** Open the :ui page on the connection this process already owns; :ui reads it through :domain. */

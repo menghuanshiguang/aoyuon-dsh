@@ -31,6 +31,7 @@ import io.aoyuon.dsh.domain.LiveTextDelta
 import io.aoyuon.dsh.domain.LocalEngineAccess
 import io.aoyuon.dsh.domain.RemoteCall
 import io.aoyuon.dsh.domain.RemoteWorkspace
+import io.aoyuon.dsh.domain.ScheduleTasks
 import io.aoyuon.dsh.domain.RemoteWorkspaces
 import io.aoyuon.dsh.domain.SessionCatalog
 import io.aoyuon.dsh.domain.SessionCatalogReport
@@ -58,6 +59,7 @@ class SessionActivity : ComponentActivity() {
     private val selectedSessionId = mutableStateOf<String?>(null)
     private val workspaceFiles = mutableStateOf<List<WorkspaceEntry>>(emptyList())
     private val workspaceFilesStatus = mutableStateOf("")
+    private val scheduleStatus = mutableStateOf("")
     private var pendingPrompt: String? = null
     private var promptSent = false
     private var workspace: RemoteWorkspace? = null
@@ -123,6 +125,11 @@ class SessionActivity : ComponentActivity() {
             promptSent = true
             sendPrompt(shellSession.removePrefix(ENGINE_ID_PREFIX), shellPrompt)
         }
+        // The Bot page's buttons do not receive taps on this phone build, so the scheduled job is
+        // reachable from the launch extras as well: the same call the button makes, driven by adb.
+        if (intent?.getBooleanExtra(EXTRA_SCHEDULE_TEST, false) == true) {
+            main.postDelayed({ scheduleEveryMinute() }, 6_000)
+        }
         setContent {
             AoyuonTheme(dark = darkMode.value) {
                 CompositionLocalProvider(
@@ -159,6 +166,8 @@ class SessionActivity : ComponentActivity() {
                 voiceText = voiceText.value,
                 onVoice = ::startVoiceInput,
                 onVoiceConsumed = { voiceText.value = "" },
+                scheduleStatus = scheduleStatus.value,
+                onScheduleEvery = ::scheduleEveryMinute,
                             workspaceFiles = workspaceFiles.value,
                             workspaceStatus = workspaceFilesStatus.value,
                             onRefreshWorkspace = ::refreshWorkspace,
@@ -378,6 +387,34 @@ class SessionActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** Creates a one-minute repeating schedule for the open session; the reply lands in the chat. */
+    private fun scheduleEveryMinute() {
+        val connection = LocalEngineAccess.current()
+        if (connection == null) {
+            scheduleStatus.value = "先在会话页打开一个会话"
+            return
+        }
+        scheduleStatus.value = "创建中…"
+        Thread(
+            {
+                runCatching { ScheduleTasks(connection).createEvery("提醒：看一眼当前进度。", 60) }
+                    .onSuccess {
+                        main.post {
+                            scheduleStatus.value = "已创建：每分钟给这个会话发一次"
+                            Log.i(TAG, "SCHEDULE_OK every=60s")
+                        }
+                    }
+                    .onFailure { error ->
+                        main.post {
+                            scheduleStatus.value = "创建失败：${error.message}"
+                            Log.w(TAG, "SCHEDULE_FAIL ${error.message}")
+                        }
+                    }
+            },
+            "aoyuon-schedule",
+        ).start()
+    }
+
     /** Opens the system recognizer through RecognizerIntent; the result is seeded into the draft. */
     private fun startVoiceInput() {
         val probe = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -566,6 +603,7 @@ class SessionActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val EXTRA_SCHEDULE_TEST = "aoyuon.schedule.test"
         const val TAG = "AoyuonUi"
         const val TRACE_TAG = "AoyuonUiDomain"
 
