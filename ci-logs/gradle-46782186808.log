@@ -1,0 +1,221 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :engine-local:preBuild UP-TO-DATE
+> Task :engine-local:preDebugBuild UP-TO-DATE
+> Task :engine-local:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :domain:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-remote:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine-remote:processResources NO-SOURCE
+> Task :protocol:checkKotlinGradlePluginConfigurationErrors SKIPPED
+
+> Task :protocol:generateProtocol
+{
+  methods: 224,
+  uniqueIdentifiers: 224,
+  kotlinFiles: 226,
+  methodsWithOwnFile: 224,
+  models: 1022,
+  opaqueResults: 68,
+  missingParameterSchemas: 1,
+  unconstrainedParameters: 1
+}
+File list: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/kotlin-files.txt
+Method map: /home/runner/work/aoyuon-dsh/aoyuon-dsh/protocol/generated/method-map.json
+
+> Task :domain:processResources NO-SOURCE
+> Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :designsystem:preBuild UP-TO-DATE
+> Task :designsystem:preDebugBuild UP-TO-DATE
+> Task :designsystem:generateDebugResValues
+> Task :designsystem:generateDebugResources
+> Task :designsystem:packageDebugResources
+> Task :designsystem:javaPreCompileDebug
+> Task :engine-local:generateDebugBuildConfig
+> Task :engine-local:javaPreCompileDebug
+> Task :designsystem:parseDebugLocalResources
+> Task :designsystem:compileDebugLibraryResources
+> Task :designsystem:writeDebugAarMetadata
+> Task :ui:preBuild UP-TO-DATE
+> Task :ui:preDebugBuild UP-TO-DATE
+> Task :ui:writeDebugAarMetadata
+> Task :designsystem:generateDebugRFile
+> Task :engine-remote:compileKotlin
+> Task :engine-remote:compileJava NO-SOURCE
+> Task :engine-remote:classes UP-TO-DATE
+> Task :engine-local:checkDebugAarMetadata
+> Task :engine-remote:jar
+> Task :engine-local:generateDebugResValues
+> Task :ui:generateDebugResValues
+> Task :ui:generateDebugResources
+> Task :ui:packageDebugResources
+> Task :engine-local:mapDebugSourceSetPaths
+> Task :engine-local:generateDebugResources
+> Task :engine-local:packageDebugResources
+> Task :engine-local:parseDebugLocalResources
+> Task :engine-local:createDebugCompatibleScreenManifests
+> Task :designsystem:extractDeepLinksDebug
+> Task :designsystem:processDebugManifest
+> Task :engine-local:extractDeepLinksDebug
+> Task :ui:extractDeepLinksDebug
+> Task :engine-local:mergeDebugResources
+> Task :ui:processDebugManifest
+> Task :ui:compileDebugLibraryResources
+> Task :engine-local:processDebugMainManifest
+> Task :engine-local:processDebugManifest
+> Task :ui:parseDebugLocalResources
+> Task :engine-local:processDebugManifestForPackage
+> Task :ui:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ui:javaPreCompileDebug
+> Task :ui:generateDebugRFile
+> Task :designsystem:mergeDebugShaders
+> Task :designsystem:compileDebugShaders NO-SOURCE
+> Task :designsystem:generateDebugAssets UP-TO-DATE
+> Task :designsystem:mergeDebugAssets
+> Task :engine-local:mergeDebugShaders
+> Task :engine-local:compileDebugShaders NO-SOURCE
+> Task :engine-local:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugShaders
+> Task :ui:compileDebugShaders NO-SOURCE
+> Task :ui:generateDebugAssets UP-TO-DATE
+> Task :ui:mergeDebugAssets
+> Task :engine-local:processDebugResources
+> Task :engine-local:mergeDebugAssets
+> Task :engine-local:desugarDebugFileDependencies
+> Task :protocol:processResources NO-SOURCE
+> Task :engine-local:processDebugJavaRes NO-SOURCE
+> Task :protocol:compileKotlin
+> Task :engine-local:checkDebugDuplicateClasses
+> Task :designsystem:compileDebugKotlin
+> Task :engine-local:compressDebugAssets
+> Task :engine-local:mergeExtDexDebug
+> Task :protocol:compileJava NO-SOURCE
+> Task :designsystem:compileDebugJavaWithJavac NO-SOURCE
+> Task :designsystem:bundleLibCompileToJarDebug
+> Task :designsystem:bundleLibRuntimeToJarDebug
+> Task :protocol:classes UP-TO-DATE
+> Task :protocol:jar
+> Task :designsystem:processDebugJavaRes
+> Task :designsystem:bundleLibRuntimeToDirDebug
+> Task :domain:compileKotlin
+> Task :domain:compileJava NO-SOURCE
+> Task :domain:classes UP-TO-DATE
+> Task :domain:jar
+> Task :designsystem:mergeDebugJniLibFolders
+> Task :designsystem:mergeDebugNativeLibs NO-SOURCE
+> Task :designsystem:copyDebugJniLibsProjectOnly
+> Task :engine-local:configureCMakeDebug[arm64-v8a]
+
+> Task :ui:compileDebugKotlin
+w: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/ui/src/main/java/io/aoyuon/dsh/ui/SessionActivity.kt:391:30 'constructor(p0: Context!): Notification.Builder' is deprecated. Deprecated in Java.
+
+> Task :engine-local:buildCMakeDebug[arm64-v8a]
+> Task :ui:compileDebugJavaWithJavac NO-SOURCE
+> Task :ui:bundleLibCompileToJarDebug
+> Task :ui:bundleLibRuntimeToJarDebug
+
+> Task :engine-local:compileDebugJavaWithJavac
+Note: /home/runner/work/aoyuon-dsh/aoyuon-dsh/engine-local/src/main/java/io/aoyuon/dsh/engine/EngineActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :engine-local:dexBuilderDebug
+> Task :engine-local:mergeDebugGlobalSynthetics
+> Task :ui:processDebugJavaRes
+> Task :ui:bundleLibRuntimeToDirDebug
+> Task :engine-local:mergeDebugJniLibFolders
+> Task :engine-local:mergeProjectDexDebug
+> Task :ui:mergeDebugJniLibFolders
+> Task :ui:mergeDebugNativeLibs NO-SOURCE
+> Task :ui:copyDebugJniLibsProjectOnly
+> Task :engine-local:mergeDebugJavaResource
+> Task :engine-local:validateSigningDebug
+> Task :engine-local:writeDebugAppMetadata
+> Task :engine-local:writeDebugSigningConfigVersions
+> Task :designsystem:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-local:mergeDebugNativeLibs
+> Task :designsystem:generateDebugUnitTestStubRFile
+> Task :designsystem:javaPreCompileDebugUnitTest
+> Task :ui:preDebugUnitTestBuild UP-TO-DATE
+> Task :engine-local:stripDebugDebugSymbols
+> Task :ui:generateDebugUnitTestStubRFile
+> Task :ui:javaPreCompileDebugUnitTest
+> Task :designsystem:compileDebugUnitTestKotlin
+> Task :designsystem:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :designsystem:processDebugUnitTestJavaRes
+> Task :ui:compileDebugUnitTestKotlin
+> Task :engine-remote:compileTestKotlin
+> Task :engine-local:mergeLibDexDebug
+> Task :designsystem:testDebugUnitTest
+> Task :ui:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :ui:processDebugUnitTestJavaRes
+> Task :ui:testDebugUnitTest
+> Task :engine-remote:compileTestJava NO-SOURCE
+> Task :engine-remote:processTestResources NO-SOURCE
+> Task :engine-remote:testClasses UP-TO-DATE
+
+> Task :engine-remote:test
+
+RelayClientTest > aRefusedCallIsAResultWithACodeNotAnException PASSED
+
+RelayClientTest > readReturnsTheFileBody PASSED
+
+RelayClientTest > gitStatusIsJustShellExec PASSED
+
+RelayClientTest > writeCarriesTheTokenAndParsesTheReceipt PASSED
+
+RelayClientTest > theRevokeFrameUsesTheOperatorMethodAndParsesItsPlainResult PASSED
+
+RelayClientTest > anUnreachablePcIsNotARefusal PASSED
+
+RelayClientTest > aRefusalDoesNotStopTheNextCallFromBeingAttempted PASSED
+
+RelayProtocolTest > a missing file keeps its errno so the phone can tell it from a broken relay PASSED
+
+RelayProtocolTest > the relay tool list carries R1 plus the environment tools from docs 17 and 07 PASSED
+
+RelayProtocolTest > a json-rpc error is reported as a transport failure PASSED
+
+RelayProtocolTest > a write call names fs write and carries the token in _meta PASSED
+
+RelayProtocolTest > a successful write answer yields the path and the byte count PASSED
+
+RelayProtocolTest > a revoked token is a tool refusal, not a transport failure PASSED
+
+> Task :domain:processTestResources NO-SOURCE
+> Task :domain:compileTestKotlin
+> Task :engine-local:packageDebug
+> Task :engine-local:createDebugApkListingFileRedirect
+> Task :engine-local:assembleDebug
+> Task :domain:compileTestJava NO-SOURCE
+> Task :domain:testClasses UP-TO-DATE
+
+> Task :domain:test
+
+ContentDigestTest > matchesThePublishedSha256Vector PASSED
+
+ContentDigestTest > distinguishesTextOfEqualLength PASSED
+
+LocalEngineClientTest > matchingContractUpgradesTheSocket PASSED
+
+LocalEngineClientTest > mismatchedContractSendsNoUpgrade PASSED
+
+RemoteWorkspaceTest > aRefusalIsNotAnOutage PASSED
+
+RemoteWorkspaceTest > anAbsentPcGreysTheToolsAndTheNextCallDialsAgain PASSED
+
+RemoteWorkspaceTest > nothingIsUsableBeforeTheFirstCall PASSED
+
+RemoteWorkspaceTest > aGoodCallReachesTheScreenAsData PASSED
+
+SessionListParsingTest > readsIdsFromANestedList PASSED
+
+SessionListParsingTest > countsOneIdOnceWhenTheEngineRepeatsIt PASSED
+
+SessionListParsingTest > ignoresValuesThatAreNotIds PASSED
+
+SessionListParsingTest > readsIdsFromAWrapperAndFromLongerKeys PASSED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_5-1796172765346.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/aoyuon-dsh/aoyuon-dsh/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 2m 6s
+96 actionable tasks: 96 executed
