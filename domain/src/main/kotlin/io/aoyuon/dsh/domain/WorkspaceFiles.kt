@@ -16,7 +16,7 @@ data class WorkspaceEntry(
  */
 class WorkspaceFiles(private val connection: LocalEngineConnection) {
 
-    fun list(sessionId: String, path: String = ""): List<WorkspaceEntry> {
+    fun list(sessionId: String, path: String = "."): List<WorkspaceEntry> {
         val result = connection.listWorkspaceFiles(sessionId, path)
         return result.entries
             .map { entry ->

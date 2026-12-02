@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -47,6 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import io.aoyuon.dsh.designsystem.AoyuonDimens
 import io.aoyuon.dsh.designsystem.AoyuonType
@@ -102,6 +105,9 @@ fun AoyuonApp(
     workspaceFiles: List<WorkspaceEntry> = emptyList(),
     workspaceStatus: String = "",
     onRefreshWorkspace: () -> Unit = {},
+    onOpenWorkspace: (WorkspaceEntry) -> Unit = {},
+    onOpenSession: (SessionSummary) -> Unit = {},
+    workspacePreview: String = "",
     dark: Boolean = false,
     onDarkChange: (Boolean) -> Unit = {},
     degraded: Boolean = false,
@@ -190,7 +196,7 @@ fun AoyuonApp(
                                 onVoiceConsumed = onVoiceConsumed,
                             )
                         tab == AppTab.Sessions ->
-                            SessionsBody(sessions, status) { opened = it }
+                            SessionsBody(sessions, status) { opened = it; onOpenSession(it) }
                         tab == AppTab.Bots -> BotsBody(
                             available = remoteAvailable,
                             status = remoteStatus,
@@ -204,6 +210,8 @@ fun AoyuonApp(
                             workspaceFiles = workspaceFiles,
                             workspaceStatus = workspaceStatus,
                             onRefreshWorkspace = onRefreshWorkspace,
+                            onOpenWorkspace = onOpenWorkspace,
+                            workspacePreview = workspacePreview,
                             scheduleStatus = scheduleStatus,
                             onScheduleEvery = onScheduleEvery,
                             plugins = plugins,
@@ -515,6 +523,8 @@ private fun BotsBody(
     workspaceFiles: List<WorkspaceEntry>,
     workspaceStatus: String,
     onRefreshWorkspace: () -> Unit,
+    onOpenWorkspace: (WorkspaceEntry) -> Unit,
+    workspacePreview: String,
     scheduleStatus: String,
     onScheduleEvery: () -> Unit,
     plugins: List<PluginEntry>,
@@ -573,7 +583,12 @@ private fun BotsBody(
             Text("刷新工作区")
         }
         workspaceFiles.take(8).forEach { entry ->
-            Row(Modifier.fillMaxWidth().padding(top = AoyuonDimens.Spacing.xxs)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenWorkspace(entry) }
+                    .padding(top = AoyuonDimens.Spacing.xxs),
+            ) {
                 Text(
                     text = if (entry.isDirectory) "▸ ${entry.name}" else "· ${entry.name}",
                     style = TextStyle(fontSize = AoyuonType.body),
@@ -586,6 +601,17 @@ private fun BotsBody(
                     color = scheme.onSurfaceMuted,
                 )
             }
+        }
+        if (workspacePreview.isNotEmpty()) {
+            Text(
+                text = workspacePreview,
+                style = TextStyle(fontSize = AoyuonType.caption, fontFamily = FontFamily.Monospace),
+                color = scheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = AoyuonDimens.Spacing.xs)
+                    .heightIn(max = 320.dp),
+            )
         }
     }
     GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {

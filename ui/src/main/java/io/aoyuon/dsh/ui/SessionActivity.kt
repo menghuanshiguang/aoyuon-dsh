@@ -63,6 +63,8 @@ class SessionActivity : ComponentActivity() {
     private val conversationStatus = mutableStateOf("")
     private val selectedSessionId = mutableStateOf<String?>(null)
     private val workspaceFiles = mutableStateOf<List<WorkspaceEntry>>(emptyList())
+    private val workspacePath = mutableStateOf("")
+    private val workspacePreview = mutableStateOf("")
     private val workspaceFilesStatus = mutableStateOf("")
     private val scheduleStatus = mutableStateOf("")
     private val plugins = mutableStateOf<List<PluginEntry>>(emptyList())
@@ -167,6 +169,31 @@ class SessionActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_PLUGIN_TEST, false) == true) {
             main.postDelayed({ refreshPlugins() }, 5_000)
         }
+        if (intent?.getBooleanExtra(EXTRA_WORKSPACE_REFRESH, false) == true) {
+            main.postDelayed({
+                if (selectedSessionId.value == null) {
+                    selectedSessionId.value = "$ENGINE_ID_PREFIX" + "session-c61fa7eb-bb2f-4033-ba7d-7009a67ba177"
+                }
+                Log.i(TAG, "WORKSPACE_REFRESH scope=${selectedSessionId.value}")
+                refreshWorkspace()
+            }, 15_000)
+        }
+        if (intent?.getBooleanExtra(EXTRA_WORKSPACE_PROBE, false) == true) {
+            main.postDelayed({
+                val active = LocalEngineAccess.current()
+                val scope = selectedSessionId.value?.removePrefix(ENGINE_ID_PREFIX)
+                    ?: "session-c61fa7eb-bb2f-4033-ba7d-7009a67ba177"
+                if (active != null) {
+                    for (candidate in listOf("", ".", "/", "~", "/workspace", "dsh", "tmp")) {
+                        Thread({
+                            runCatching { WorkspaceFiles(active).list(scope, candidate) }
+                                .onSuccess { entries -> main.post { Log.i(TAG, "WORKSPACE_PROBE path=[$candidate] rows=${entries.size}") } }
+                                .onFailure { error -> main.post { Log.w(TAG, "WORKSPACE_PROBE path=[$candidate] ${error.message}") } }
+                        }, "aoyuon-probe").start()
+                    }
+                }
+            }, 10_000)
+        }
         if (intent?.getBooleanExtra(EXTRA_SCHEDULE_LIST_TEST, false) == true) {
             val active = LocalEngineAccess.current()
             if (active != null) {
@@ -233,6 +260,9 @@ class SessionActivity : ComponentActivity() {
                             workspaceFiles = workspaceFiles.value,
                             workspaceStatus = workspaceFilesStatus.value,
                             onRefreshWorkspace = ::refreshWorkspace,
+                            onOpenWorkspace = ::openWorkspace,
+                            onOpenSession = { summary -> selectedSessionId.value = summary.id },
+                            workspacePreview = workspacePreview.value,
                             dark = darkMode.value,
                             onDarkChange = { enabled ->
                                 darkMode.value = enabled
@@ -686,6 +716,33 @@ class SessionActivity : ComponentActivity() {
      * The engine's own workspace listing for the open session. Scope is the session the engine
      * minted, not a path: the engine decides what this session may see.
      */
+    private fun openWorkspace(entry: WorkspaceEntry) {
+        if (entry.isDirectory) {
+            workspacePath.value = entry.path
+            workspacePreview.value = ""
+            refreshWorkspace()
+            return
+        }
+        val connection = LocalEngineAccess.current()
+        val scope = selectedSessionId.value?.removePrefix(ENGINE_ID_PREFIX)
+        if (connection == null || scope.isNullOrBlank()) return
+        Thread({
+            runCatching { WorkspaceFiles(connection).read(scope, entry.path) }
+                .onSuccess { text ->
+                    main.post {
+                        workspacePreview.value = "${entry.name}\n\n" + text.take(4000)
+                        Log.i(TAG, "WORKSPACE_READ name=${entry.name} chars=${text.length}")
+                    }
+                }
+                .onFailure { error ->
+                    main.post {
+                        workspacePreview.value = "读取失败：${error.message}"
+                        Log.w(TAG, "WORKSPACE_READ_FAIL ${error.message}")
+                    }
+                }
+        }, "aoyuon-workspace").start()
+    }
+
     private fun refreshWorkspace() {
         val connection = LocalEngineAccess.current()
         val scope = selectedSessionId.value?.removePrefix(ENGINE_ID_PREFIX)
@@ -696,7 +753,7 @@ class SessionActivity : ComponentActivity() {
         workspaceFilesStatus.value = "读取中…"
         Thread(
             {
-                runCatching { WorkspaceFiles(connection).list(scope, ".") }
+                runCatching { WorkspaceFiles(connection).list(scope, workspacePath.value.ifBlank { "." }) }
                     .onSuccess { entries ->
                         main.post {
                             workspaceFiles.value = entries
@@ -705,10 +762,23 @@ class SessionActivity : ComponentActivity() {
                         }
                     }
                     .onFailure { error ->
-                        main.post {
-                            workspaceFilesStatus.value = "读取失败：${error.message}"
-                            Log.i(TAG, "WORKSPACE_FAIL ${error.message}")
-                        }
+                        Log.i(TAG, "WORKSPACE_FAIL ${error.message}")
+                        Thread {
+                            runCatching { WorkspaceFiles(connection).list(scope, workspacePath.value.ifBlank { "." }) }
+                                .onSuccess { entries ->
+                                    main.post {
+                                        workspaceFiles.value = entries
+                                        workspaceFilesStatus.value = "工作区 ${entries.size} 项"
+                                        Log.i(TAG, "WORKSPACE_LIST rows=${entries.size} retry=true")
+                                    }
+                                }
+                                .onFailure { retryError ->
+                                    main.post {
+                                        workspaceFilesStatus.value = "读取失败：${retryError.message}"
+                                        Log.i(TAG, "WORKSPACE_FAIL retry ${retryError.message}")
+                                    }
+                                }
+                        }.start()
                     }
             },
             "aoyuon-workspace",
@@ -774,6 +844,8 @@ class SessionActivity : ComponentActivity() {
     private companion object {
         const val EXTRA_SCHEDULE_TEST = "aoyuon.schedule.test"
         const val EXTRA_SCHEDULE_LIST_TEST = "aoyuon.schedule.list.test"
+        const val EXTRA_WORKSPACE_PROBE = "aoyuon.workspace.probe"
+        const val EXTRA_WORKSPACE_REFRESH = "aoyuon.workspace.refresh"
         const val EXTRA_PLUGIN_TEST = "aoyuon.plugin.test"
         const val EXTRA_SPEECH_TEST = "aoyuon.speech.test"
         const val EXTRA_MODEL_TEST = "aoyuon.model.test"
