@@ -1,0 +1,15 @@
+=== 0/7 the token table against docs/14 §3.2, before any gradle ===
+DIMENS_VS_CRITERIA spacing=[4, 8, 12, 16, 24, 32, 48] radius=[12, 18, 24, 28] size=[16, 24, 28, 32, 40, 48, 56]
+SPACING_GATE_CRITERIA exit=0 criteria=/home/runner/work/_temp/m3-criteria.md
+=== 1/7 clean tree, expected green ===
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 5s
+5 actionable tasks: 5 executed
+SPACING_GATE_BASELINE exit=1
+SPACING_GATE_BROKEN SPACING_GATE_BASELINE expected a green run and did not get one
+SPACING_GATE_ABORTED baseline
