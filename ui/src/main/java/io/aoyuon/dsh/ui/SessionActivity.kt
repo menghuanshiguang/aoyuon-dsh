@@ -261,8 +261,10 @@ class SessionActivity : ComponentActivity() {
                             workspaceStatus = workspaceFilesStatus.value,
                             onRefreshWorkspace = ::refreshWorkspace,
                             onOpenWorkspace = ::openWorkspace,
+                            onUpWorkspace = ::upWorkspace,
                             onOpenSession = { summary -> selectedSessionId.value = summary.id },
                             workspacePreview = workspacePreview.value,
+                            workspacePathLabel = workspacePath.value,
                             dark = darkMode.value,
                             onDarkChange = { enabled ->
                                 darkMode.value = enabled
@@ -716,6 +718,14 @@ class SessionActivity : ComponentActivity() {
      * The engine's own workspace listing for the open session. Scope is the session the engine
      * minted, not a path: the engine decides what this session may see.
      */
+    private fun upWorkspace() {
+        val path = workspacePath.value
+        if (path.isEmpty()) return
+        workspacePath.value = path.substringBeforeLast('/', "")
+        workspacePreview.value = ""
+        refreshWorkspace()
+    }
+
     private fun openWorkspace(entry: WorkspaceEntry) {
         if (entry.isDirectory) {
             workspacePath.value = entry.path

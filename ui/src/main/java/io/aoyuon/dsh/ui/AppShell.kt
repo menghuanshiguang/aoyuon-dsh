@@ -106,8 +106,10 @@ fun AoyuonApp(
     workspaceStatus: String = "",
     onRefreshWorkspace: () -> Unit = {},
     onOpenWorkspace: (WorkspaceEntry) -> Unit = {},
+    onUpWorkspace: () -> Unit = {},
     onOpenSession: (SessionSummary) -> Unit = {},
     workspacePreview: String = "",
+    workspacePathLabel: String = "",
     dark: Boolean = false,
     onDarkChange: (Boolean) -> Unit = {},
     degraded: Boolean = false,
@@ -211,7 +213,9 @@ fun AoyuonApp(
                             workspaceStatus = workspaceStatus,
                             onRefreshWorkspace = onRefreshWorkspace,
                             onOpenWorkspace = onOpenWorkspace,
+                            onUpWorkspace = onUpWorkspace,
                             workspacePreview = workspacePreview,
+                            workspacePathLabel = workspacePathLabel,
                             scheduleStatus = scheduleStatus,
                             onScheduleEvery = onScheduleEvery,
                             plugins = plugins,
@@ -524,7 +528,9 @@ private fun BotsBody(
     workspaceStatus: String,
     onRefreshWorkspace: () -> Unit,
     onOpenWorkspace: (WorkspaceEntry) -> Unit,
+    onUpWorkspace: () -> Unit,
     workspacePreview: String,
+    workspacePathLabel: String,
     scheduleStatus: String,
     onScheduleEvery: () -> Unit,
     plugins: List<PluginEntry>,
@@ -579,8 +585,15 @@ private fun BotsBody(
             color = scheme.onSurfaceMuted,
             modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
         )
-        Button(onClick = onRefreshWorkspace, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
-            Text("刷新工作区")
+        Row(modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+            Button(onClick = onRefreshWorkspace) {
+                Text("刷新工作区")
+            }
+            if (workspacePathLabel.isNotEmpty()) {
+                Button(onClick = onUpWorkspace, modifier = Modifier.padding(start = AoyuonDimens.Spacing.sm)) {
+                    Text("← 上级")
+                }
+            }
         }
         workspaceFiles.take(8).forEach { entry ->
             Row(
