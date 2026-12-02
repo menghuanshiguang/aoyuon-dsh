@@ -1,0 +1,37 @@
+▶ R1-1 write a file in the PC workspace
+  ✔ the PC's own filesystem can see it, at the size that was reported (2.386282ms)
+✔ R1-1 write a file in the PC workspace (4.675882ms)
+▶ R1-2 read it back
+  ✔ the bytes match by sha256, not by eye (1.475812ms)
+✔ R1-2 read it back (1.662496ms)
+▶ R1-3 run git status in the workspace
+  ✔ the answer comes from the PC's own git (9.948174ms)
+  ✔ a command outside the workspace is refused before it runs (0.35441ms)
+✔ R1-3 run git status in the workspace (10.503414ms)
+▶ R1-4 a revoked token is refused on the very next call
+  ✔ revoke, then call again with no reconnect in between (1.014686ms)
+  ✔ the allow-list is enforced per tool, not per token (0.24444ms)
+✔ R1-4 a revoked token is refused on the very next call (1.469594ms)
+▶ workspace confinement
+  ✔ an absolute path outside the root is refused (0.242621ms)
+  ✔ a sibling directory whose name shares the root's prefix is not inside it (0.173125ms)
+✔ workspace confinement (0.539171ms)
+▶ R1-4 over the wire: revocation is a control method
+  ✔ the operator revokes, and the very next call from that device is refused (3.447874ms)
+  ✔ a device token cannot revoke anything, including itself (0.597466ms)
+  ✔ the control method is not advertised to the phone (0.319934ms)
+✔ R1-4 over the wire: revocation is a control method (4.532214ms)
+▶ MCP surface
+  ✔ initialize and tools/list answer as an MCP client expects (0.133819ms)
+✔ MCP surface (0.214797ms)
+▶ pairing codes
+  ✔ a code is six characters, single use, and dies when it expires (0.767719ms)
+✔ pairing codes (0.848501ms)
+ℹ tests 13
+ℹ suites 8
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 82.82681
