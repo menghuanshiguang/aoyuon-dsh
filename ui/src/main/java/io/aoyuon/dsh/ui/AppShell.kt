@@ -58,6 +58,7 @@ import io.aoyuon.dsh.designsystem.LocalAoyuonSemantic
 import io.aoyuon.dsh.designsystem.rememberGlassBackdrop
 import io.aoyuon.dsh.domain.DisplayEntry
 import io.aoyuon.dsh.domain.SessionSummary
+import io.aoyuon.dsh.domain.PluginEntry
 import io.aoyuon.dsh.domain.WorkspaceEntry
 
 /** The three tabs, `docs/15` IA: the bottom bar, in this order. */
@@ -117,6 +118,10 @@ fun AoyuonApp(
     onVoiceConsumed: () -> Unit = {},
     scheduleStatus: String = "",
     onScheduleEvery: () -> Unit = {},
+    plugins: List<PluginEntry> = emptyList(),
+    pluginsStatus: String = "",
+    onRefreshPlugins: () -> Unit = {},
+    onTogglePlugin: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     var tab by remember { mutableStateOf(startTab) }
     var drawerOpen by remember { mutableStateOf(startWithSidebar) }
@@ -196,6 +201,10 @@ fun AoyuonApp(
                             onRefreshWorkspace = onRefreshWorkspace,
                             scheduleStatus = scheduleStatus,
                             onScheduleEvery = onScheduleEvery,
+                            plugins = plugins,
+                            pluginsStatus = pluginsStatus,
+                            onRefreshPlugins = onRefreshPlugins,
+                            onTogglePlugin = onTogglePlugin,
                         )
                         else -> SettingsBody(dark, onDarkChange, degraded, onDegradedChange, speakReplies, onSpeakRepliesChange)
                     }
@@ -488,6 +497,10 @@ private fun BotsBody(
     onRefreshWorkspace: () -> Unit,
     scheduleStatus: String,
     onScheduleEvery: () -> Unit,
+    plugins: List<PluginEntry>,
+    pluginsStatus: String,
+    onRefreshPlugins: () -> Unit,
+    onTogglePlugin: (String, Boolean) -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     GlassContentPlate {
@@ -563,6 +576,36 @@ private fun BotsBody(
         )
         Button(onClick = onScheduleEvery, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
             Text("每分钟提醒一次")
+        }
+    }
+    GlassContentPlate(Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+        Text(text = "插件", style = TextStyle(fontSize = AoyuonType.title), color = scheme.onSurface)
+        Text(
+            text = pluginsStatus.ifEmpty { "本机引擎带的插件；开关直接问引擎，不由这一页代替它决定。" },
+            style = TextStyle(fontSize = AoyuonType.caption),
+            color = scheme.onSurfaceMuted,
+            modifier = Modifier.padding(top = AoyuonDimens.Spacing.xxs),
+        )
+        Button(onClick = onRefreshPlugins, modifier = Modifier.padding(top = AoyuonDimens.Spacing.sm)) {
+            Text("读取插件列表")
+        }
+        plugins.take(8).forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = AoyuonDimens.Spacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = entry.title,
+                    style = TextStyle(fontSize = AoyuonType.body),
+                    color = if (entry.readOnly) scheme.onSurfaceMuted else scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = entry.enabled,
+                    enabled = !entry.readOnly,
+                    onCheckedChange = { onTogglePlugin(entry.id, it) },
+                )
+            }
         }
     }
 }

@@ -83,7 +83,10 @@ internal class LocalSessionTransport(
         return client.newCall(call).execute().use { response ->
             if (response.code != 200) throw IOException("${method.name} HTTP ${response.code}")
             val source = response.body?.source() ?: throw IOException("Missing ${method.name} body")
-            if (source.request(262_145)) throw IOException("${method.name} body is too large")
+            // The plugin manager publishes no result schema and answers with every plugin it
+            // knows; one answer crossed the old 256 KiB cap and the page showed "too large"
+            // instead of a list. Four megabytes still bounds a runaway response on loopback.
+            if (source.request(4_194_305)) throw IOException("${method.name} body is too large")
             ConnectionWire.unaryResponse(id, method, source.readUtf8())
         }
     }
