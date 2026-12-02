@@ -112,6 +112,9 @@ fun AoyuonApp(
     conversation: List<DisplayEntry> = emptyList(),
     conversationStatus: String = "",
     onSend: (String, String) -> Unit = { _, _ -> },
+    voiceText: String = "",
+    onVoice: () -> Unit = {},
+    onVoiceConsumed: () -> Unit = {},
 ) {
     var tab by remember { mutableStateOf(startTab) }
     var drawerOpen by remember { mutableStateOf(startWithSidebar) }
@@ -167,6 +170,9 @@ fun AoyuonApp(
                                 status = conversationStatus.ifEmpty { status },
                                 entries = conversation,
                                 onSend = onSend,
+                                voiceText = voiceText,
+                                onVoice = onVoice,
+                                onVoiceConsumed = onVoiceConsumed,
                             )
                         tab == AppTab.Sessions ->
                             SessionsBody(sessions, status) { opened = it }
@@ -334,6 +340,9 @@ private fun ConversationBody(
     status: String,
     entries: List<DisplayEntry>,
     onSend: (String, String) -> Unit,
+    voiceText: String,
+    onVoice: () -> Unit,
+    onVoiceConsumed: () -> Unit,
 ) {
     val scheme = LocalAoyuonSemantic.current
     ListRow(title = session.title, detail = session.detail, selected = true, onClick = {})
@@ -356,6 +365,13 @@ private fun ConversationBody(
     }
 
     var draft by remember { mutableStateOf("") }
+    // A voice result arrives from the activity; it only seeds the draft, sending stays explicit.
+    LaunchedEffect(voiceText) {
+        if (voiceText.isNotEmpty()) {
+            draft = voiceText
+            onVoiceConsumed()
+        }
+    }
     val pill = RoundedCornerShape(percent = 50)
     Row(
         Modifier
@@ -375,6 +391,20 @@ private fun ConversationBody(
             },
             modifier = Modifier.weight(1f),
         )
+        Box(
+            Modifier
+                .padding(start = AoyuonDimens.Spacing.xs)
+                .clip(pill)
+                .background(scheme.surface)
+                .clickable(role = Role.Button) { onVoice() }
+                .padding(horizontal = AoyuonDimens.Spacing.md, vertical = AoyuonDimens.Spacing.sm),
+        ) {
+            Text(
+                text = "🎤",
+                style = TextStyle(fontSize = AoyuonType.label),
+                color = scheme.onSurface,
+            )
+        }
         Box(
             Modifier
                 .padding(start = AoyuonDimens.Spacing.xs)

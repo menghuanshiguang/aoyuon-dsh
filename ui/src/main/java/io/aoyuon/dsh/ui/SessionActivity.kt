@@ -1,6 +1,10 @@
 package io.aoyuon.dsh.ui
 
 import android.Manifest
+import android.app.Activity
+import android.widget.Toast
+import android.speech.RecognizerIntent
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -58,6 +62,17 @@ class SessionActivity : ComponentActivity() {
     private var promptSent = false
     private var workspace: RemoteWorkspace? = null
     private val main = Handler(Looper.getMainLooper())
+    private val voiceText = mutableStateOf("")
+    private val speechLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val spoken = result.data
+                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+                    ?.trim()
+                if (!spoken.isNullOrEmpty()) voiceText.value = spoken
+            }
+        }
     private var foreground = false
     private var speakReplies = false
     private var ttsReady = false
@@ -141,6 +156,9 @@ class SessionActivity : ComponentActivity() {
                             onRemotePython = ::pythonThroughRelay,
                             onRemoteGpuInfo = ::gpuInfoThroughRelay,
                             onRemoteGpuImage = ::gpuImageThroughRelay,
+                voiceText = voiceText.value,
+                onVoice = ::startVoiceInput,
+                onVoiceConsumed = { voiceText.value = "" },
                             workspaceFiles = workspaceFiles.value,
                             workspaceStatus = workspaceFilesStatus.value,
                             onRefreshWorkspace = ::refreshWorkspace,
@@ -358,6 +376,21 @@ class SessionActivity : ComponentActivity() {
         tts = null
         ttsReady = false
         super.onDestroy()
+    }
+
+    /** Opens the system recognizer through RecognizerIntent; the result is seeded into the draft. */
+    private fun startVoiceInput() {
+        val probe = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        if (probe.resolveActivity(packageManager) == null) {
+            Toast.makeText(this, "本机没有语音识别服务", Toast.LENGTH_SHORT).show()
+            Log.i(TAG, "VOICE_UNAVAILABLE")
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "说点什么")
+        runCatching { speechLauncher.launch(intent) }
+            .onFailure { Log.w(TAG, "VOICE_FAIL ${it.message}") }
     }
 
     private fun askForNotificationPermission() {
